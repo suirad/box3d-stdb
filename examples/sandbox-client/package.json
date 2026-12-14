@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "spacetimedb": "^2.6.0",
+    "spacetimedb": "^2.18.0",
     "three": "^0.185.1"
   },
   "devDependencies": {

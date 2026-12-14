@@ -141,35 +141,66 @@ where
     }
 }
 pub const B3_ENABLE_VALIDATION: u32 = 0;
+#[doc = " This is used to indicate null for interfaces that work with indices instead of pointers"]
 pub const B3_NULL_INDEX: i32 = -1;
 pub const B3_HASH_INIT: u32 = 5381;
+#[doc = " https://en.wikipedia.org/wiki/Pi"]
 pub const B3_PI: f64 = 3.14159265359;
+#[doc = " Convenience macro to convert from degrees to radians."]
 pub const B3_DEG_TO_RAD: f64 = 0.01745329251;
+#[doc = " Convenience macro to convert from radians to degrees."]
 pub const B3_RAD_TO_DEG: f64 = 57.2957795131;
+#[doc = " Minimum scale used for scaling collision meshes, etc."]
 pub const B3_MIN_SCALE: f64 = 0.01;
+#[doc = " Maximum parallel workers. Used for some fixed size arrays."]
 pub const B3_MAX_WORKERS: u32 = 32;
+#[doc = " Maximum number of tasks queued per world step. b3EnqueueTaskCallback will never be called\n more than this per world step. This is related to B3_MAX_WORKERS. With 32 workers,\n the maximum observed task count is 130. This allows an external task system to use a fixed\n size array for Box3D task, which may help with creating stable user task pointers."]
 pub const B3_MAX_TASKS: u32 = 256;
 pub const B3_GRAPH_COLOR_COUNT: u32 = 24;
 pub const B3_CONTACT_MANIFOLD_COUNT_BUCKETS: u32 = 8;
+#[doc = " Minimum contact point friction weight, lower bound for speculative points. Made small\n enough to be washed away by weights that hit 1."]
+pub const B3_MIN_FRICTION_WEIGHT: f64 = 0.0000000001;
 pub const B3_MAX_WORLDS: u32 = 128;
+#[doc = " The maximum rotation of a body per time step. This limit is very large and is used\n to prevent numerical problems. You shouldn't need to adjust this.\n @warning increasing this to 0.5f * B3_PI or greater will break continuous collision."]
 pub const B3_MAX_ROTATION: f64 = 0.7853981633975;
+#[doc = " The default contact recycling world angle threshold. For performance this value\n is cos(angle/2)^2. This value corresponds to 10 degrees."]
 pub const B3_CONTACT_RECYCLE_ANGULAR_DISTANCE: f64 = 0.99240388;
+#[doc = " Per-shape AABB margin is a fraction of the shape extent (capped by B3_MAX_AABB_MARGIN).\n Small shapes get small margins; large shapes are clamped to the cap."]
 pub const B3_AABB_MARGIN_FRACTION: f64 = 0.125;
+#[doc = " The time that a body must be still before it will go to sleep. In seconds."]
 pub const B3_TIME_TO_SLEEP: f64 = 0.5;
-pub const B3_BODY_NAME_LENGTH: u32 = 18;
-pub const B3_SHAPE_NAME_LENGTH: u32 = 18;
+#[doc = " The maximum number of contact points between two touching shapes."]
 pub const B3_MAX_MANIFOLD_POINTS: u32 = 4;
-pub const B3_MAX_SHAPE_CAST_POINTS: u32 = 64;
+pub const B3_GYROSCOPIC_ITERATIONS: u32 = 1;
+#[doc = " The maximum number of convex hull vertices. This is fixed for performance reasons."]
+pub const B3_MAX_HULL_VERTICES: u32 = 128;
+#[doc = " The maximum number of convex hull faces."]
+pub const B3_MAX_HULL_FACES: u32 = 128;
+#[doc = " The maximum number of convex hull edges. Full edges, not half-edges."]
+pub const B3_MAX_HULL_EDGES: u32 = 128;
+#[doc = " Relative tolerance used to determine if two edges are parallel."]
+pub const B3_PARALLEL_EDGE_TOL: f64 = 0.005;
+#[doc = " The maximum number points to use for shape cast proxies (swept point cloud)."]
+pub const B3_MAX_SHAPE_CAST_POINTS: u32 = 128;
+#[doc = " These generous limits allow for easy hashing. See b3ShapePairKey."]
 pub const B3_SHAPE_POWER: u32 = 22;
 pub const B3_CHILD_POWER: u32 = 20;
 pub const B3_MAX_SHAPES: u32 = 4194304;
 pub const B3_MAX_CHILD_SHAPES: u32 = 1048576;
+pub const B3_RESTITUTION_ITERATIONS: u32 = 1;
+#[doc = " Dynamic tree version for compatibility testing."]
 pub const B3_DYNAMIC_TREE_VERSION: i64 = -7787375179321898166;
-pub const B3_HULL_VERSION: i64 = -7113692011456917490;
+#[doc = " 64-bit hull version. Useful for validating serialized data."]
+pub const B3_HULL_VERSION: i64 = -2715301031560262655;
+#[doc = " 64-bit mesh version. Useful for validating serialized data."]
 pub const B3_MESH_VERSION: i64 = -6066037853393090451;
+#[doc = " This material index is used to designate holes in a height field."]
 pub const B3_HEIGHT_FIELD_HOLE: u32 = 255;
+#[doc = " 64-bit height-field version. Useful for validating serialized data."]
 pub const B3_HEIGHT_FIELD_VERSION: i64 = -8423759003537458044;
-pub const B3_COMPOUND_VERSION: u64 = 2773332450517351837;
+#[doc = " The baked compound version depends on the tree, mesh, and hull versions."]
+pub const B3_COMPOUND_VERSION: u64 = 6012353156626885901;
+#[doc = " Meshes used in compounds have limited space for materials. If you have\n a mesh with many materials, you can use it outside of the compound."]
 pub const B3_MAX_COMPOUND_MESH_MATERIALS: u32 = 4;
 #[doc = " Prototype for user allocation function.\n\t@param size the allocation size in bytes\n\t@param alignment the required alignment, guaranteed to be a power of 2"]
 pub type b3AllocFcn = ::std::option::Option<
@@ -194,7 +225,7 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     #[doc = " Total bytes allocated by Box3D"]
-    pub fn b3GetByteCount() -> i32;
+    pub fn b3GetByteCount() -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
     #[doc = " Override the default assert callback.\n\t@param assertFcn a non-null assert callback"]
@@ -253,20 +284,6 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     pub fn b3Hash(hash: u32, data: *const u8, count: ::std::os::raw::c_int) -> u32;
-}
-unsafe extern "C" {
-    pub fn b3WriteBinaryFile(
-        data: *mut ::std::os::raw::c_void,
-        size: ::std::os::raw::c_int,
-        fileName: *const ::std::os::raw::c_char,
-    );
-}
-unsafe extern "C" {
-    pub fn b3ReadBinaryFile(
-        prefix: *const ::std::os::raw::c_char,
-        fileName: *const ::std::os::raw::c_char,
-        memSize: *mut ::std::os::raw::c_int,
-    ) -> *mut ::std::os::raw::c_void;
 }
 #[doc = " A 2D vector."]
 #[repr(C)]
@@ -365,10 +382,6 @@ unsafe extern "C" {
     pub static b3WorldTransform_identity: b3WorldTransform;
 }
 unsafe extern "C" {
-    #[doc = " @return is this float valid (finite and not NaN)."]
-    pub fn b3IsValidFloat(a: f32) -> bool;
-}
-unsafe extern "C" {
     #[doc = " Compute an approximate arctangent in the range [-pi, pi]\n This is hand coded for cross-platform determinism. The atan2f\n function in the standard library is not cross-platform deterministic.\n\tAccurate to around 0.0023 degrees."]
     pub fn b3Atan2(y: f32, x: f32) -> f32;
 }
@@ -418,6 +431,10 @@ unsafe extern "C" {
         p2: b3Vec3,
         q2: b3Vec3,
     ) -> b3SegmentDistanceResult;
+}
+unsafe extern "C" {
+    #[doc = " Is this a valid number? Not NaN or infinity."]
+    pub fn b3IsValidFloat(a: f32) -> bool;
 }
 unsafe extern "C" {
     #[doc = " Is this a valid vector? Not NaN or infinity."]
@@ -740,7 +757,7 @@ pub struct b3BodyDef {
     pub gravityScale: f32,
     #[doc = " Sleep speed threshold, default is 0.05 meters per second"]
     pub sleepThreshold: f32,
-    #[doc = " Optional body name for debugging. Up to B3_BODY_NAME_LENGTH characters (including null termination)"]
+    #[doc = " Optional body name for debugging."]
     pub name: *const ::std::os::raw::c_char,
     #[doc = " Use this to store application specific body data."]
     pub userData: *mut ::std::os::raw::c_void,
@@ -805,6 +822,8 @@ pub struct b3SurfaceMaterial {
     pub userMaterialId: u64,
     #[doc = " Custom debug draw color. Ignored if 0. The low 24 bits are RGB. The high byte may\n carry a b3DebugMaterial preset, see b3MakeDebugColor.\n @see b3HexColor"]
     pub customColor: u32,
+    #[doc = " Explicit padding. Must be zero."]
+    pub padding: u32,
 }
 unsafe extern "C" {
     #[doc = " Use this to initialize your surface material\n @ingroup shape"]
@@ -812,7 +831,7 @@ unsafe extern "C" {
 }
 #[doc = " A capsule is an extruded sphere"]
 pub const b3ShapeType_b3_capsuleShape: b3ShapeType = 0;
-#[doc = " A compound shape composed of up to 64K spheres, capsules, hulls, and meshes"]
+#[doc = " A baked compound shape composed of spheres, capsules, hulls, and meshes"]
 pub const b3ShapeType_b3_compoundShape: b3ShapeType = 1;
 #[doc = " A height field useful for terrain"]
 pub const b3ShapeType_b3_heightShape: b3ShapeType = 2;
@@ -830,6 +849,8 @@ pub type b3ShapeType = ::std::os::raw::c_int;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct b3ShapeDef {
+    #[doc = " Optional shape name for debugging"]
+    pub name: *const ::std::os::raw::c_char,
     #[doc = " Use this to store application specific shape data."]
     pub userData: *mut ::std::os::raw::c_void,
     #[doc = " Surface material used on mesh shapes per triangle. Ignored for convex shapes. Ignored for compound shapes."]
@@ -848,7 +869,7 @@ pub struct b3ShapeDef {
     pub enableCustomFiltering: bool,
     #[doc = " A sensor shape generates overlap events but never generates a collision response.\n Sensors do not have continuous collision. Instead, use a ray or shape cast for those scenarios.\n Sensors still contribute to the body mass if they have non-zero density.\n @note Sensor events are disabled by default.\n @see enableSensorEvents"]
     pub isSensor: bool,
-    #[doc = " Enable sensor events for this shape. This applies to sensors and non-sensors. False by default, even for sensors."]
+    #[doc = " Enable sensor events for this shape. This applies to sensors and non-sensors. False by default, even for sensors.\n Only convex shapes may act as sensor visitors."]
     pub enableSensorEvents: bool,
     #[doc = " Enable contact events for this shape. Only applies to kinematic and dynamic bodies. Ignored for sensors. False by default."]
     pub enableContactEvents: bool,
@@ -858,8 +879,10 @@ pub struct b3ShapeDef {
     pub enablePreSolveEvents: bool,
     #[doc = " When shapes are created they will scan the environment for collision the next time step. This can significantly slow down\n static body creation when there are many static shapes.\n This is flag is ignored for dynamic and kinematic shapes which always invoke contact creation."]
     pub invokeContactCreation: bool,
-    #[doc = " Should the body update the mass properties when this shape is created. Default is true."]
+    #[doc = " Should the body update the mass properties when this shape is created. Default is true.\n Warning: if this is false, you MUST call b3Body_ApplyMassFromShapes or b3Body_SetMassData before simulating the world."]
     pub updateBodyMass: bool,
+    #[doc = " Enable speculative collision. Leave this true unless you care about reducing ghost collision\n more than continuous collision under rotation.\n Experimental: this can only disable speculative contact between hulls and triangles (meshes and height fields)."]
+    pub enableSpeculativeContact: bool,
     #[doc = " Used internally to detect a valid definition. DO NOT SET."]
     pub internalValue: ::std::os::raw::c_int,
 }
@@ -2127,7 +2150,7 @@ pub struct b3Capsule {
     #[doc = " The radius of the hemispheres"]
     pub radius: f32,
 }
-#[doc = " A hull vertex. Identified by a half-edge with this\n vertex as its tail."]
+#[doc = " A hull vertex. Identified by a half-edge with this vertex as its tail."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct b3HullVertex {
@@ -2188,10 +2211,14 @@ pub struct b3HullData {
     pub edgeOffset: ::std::os::raw::c_int,
     #[doc = " The face count. Hulls faces are convex polygons."]
     pub faceCount: ::std::os::raw::c_int,
-    #[doc = " Offset of the face array in bytes from the struct address."]
-    pub faceOffset: ::std::os::raw::c_int,
     #[doc = " Offset of the face plane array in bytes from the struct address."]
     pub planeOffset: ::std::os::raw::c_int,
+    #[doc = " Offset of the face array in bytes from the struct address."]
+    pub faceOffset: ::std::os::raw::c_int,
+    #[doc = " Offset of structure of array (SOA) vertices"]
+    pub soaVertexOffset: ::std::os::raw::c_int,
+    #[doc = " Offset of structure of array (SOA) unit normal vectors"]
+    pub soaNormalOffset: ::std::os::raw::c_int,
     #[doc = " Explicit padding. Hull identity is a content hash and memcmp over raw bytes,\n so there must be no unnamed padding for struct copies to scramble."]
     pub padding: ::std::os::raw::c_int,
 }
@@ -2207,20 +2234,32 @@ pub struct b3BoxHull {
     pub boxPoints: [b3Vec3; 8usize],
     #[doc = "< Box half-edges."]
     pub boxEdges: [b3HullHalfEdge; 24usize],
+    #[doc = "< Box face planes."]
+    pub boxPlanes: [b3Plane; 6usize],
     #[doc = "< Box faces."]
     pub boxFaces: [b3HullFace; 6usize],
     #[doc = "< Explicit padding, see b3HullData::padding."]
-    pub padding: [u8; 2usize],
-    #[doc = "< Box face planes."]
-    pub boxPlanes: [b3Plane; 6usize],
+    pub padding: [u8; 10usize],
+    #[doc = "< vertex x"]
+    pub vx: [f32; 8usize],
+    #[doc = "< vertex y"]
+    pub vy: [f32; 8usize],
+    #[doc = "< vertex z"]
+    pub vz: [f32; 8usize],
+    #[doc = "< normal x, padded to multiple of 4"]
+    pub nx: [f32; 8usize],
+    #[doc = "< normal y, padded to multiple of 4"]
+    pub ny: [f32; 8usize],
+    #[doc = "< normal z, padded to multiple of 4"]
+    pub nz: [f32; 8usize],
 }
-#[doc = " This is used to create a re-usable collision mesh"]
+#[doc = " This is used to create a re-usable collision mesh."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct b3MeshDef {
     #[doc = " Triangle vertices"]
     pub vertices: *mut b3Vec3,
-    #[doc = " Triangle vertex indices. 3 for each triangle."]
+    #[doc = " Triangle vertex indices. 3 for each triangle. CCW winding."]
     pub indices: *mut i32,
     #[doc = " Triangle material index. 1 per triangle. Indexes into b3ShapeDef::materials.\n This allows different run-time material data to be associated with different\n instances of this mesh."]
     pub materialIndices: *mut u8,
@@ -2695,7 +2734,7 @@ impl Default for b3CompoundDef {
         }
     }
 }
-#[doc = " The runtime data for a compound shape. This is a potentially large yet highly optimized\n data structure. It can contain thousands of child shapes, yet at runtime it populates\n into the world as a single shape in the runtime broad-phase.\n This data structure has data living off the end and must be accessed using offsets.\n Accessors are provided for user relevant data."]
+#[doc = " The data for a baked compound shape. This is a potentially large yet highly optimized\n data structure. It can contain thousands of child shapes, yet at runtime it populates\n into the world as a single shape in the runtime broad-phase.\n This data structure has data living off the end and must be accessed using offsets.\n Accessors are provided for user relevant data.\n Note: you don't need to use this to create runtime compounds. For runtime compounds you can\n add multiple shapes to a body using the regular shape creation functions."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct b3CompoundData {
@@ -3210,14 +3249,14 @@ impl Default for b3DebugShape {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct b3DebugDraw {
-    #[doc = " Draws a shape and returns true if drawing should continue"]
+    #[doc = " Draws a user shape. The userShape pointer is owned by the application and is known to Box3D as\n an opaque pointer returned from b3CreateDebugShapeCallback. When this is called the drawn shape has\n passed a culling test against drawingBounds below."]
     pub DrawShapeFcn: ::std::option::Option<
         unsafe extern "C" fn(
             userShape: *mut ::std::os::raw::c_void,
             transform: b3WorldTransform,
             color: b3HexColor,
             context: *mut ::std::os::raw::c_void,
-        ) -> bool,
+        ),
     >,
     #[doc = " Draw a line segment."]
     pub DrawSegmentFcn: ::std::option::Option<
@@ -3300,12 +3339,14 @@ pub struct b3DebugDraw {
     pub drawBounds: bool,
     #[doc = " Option to draw the mass and center of mass of dynamic bodies"]
     pub drawMass: bool,
+    #[doc = " Option to draw the sleep information for dynamic and kinematic bodies"]
+    pub drawSleep: bool,
     #[doc = " Option to draw body names"]
     pub drawBodyNames: bool,
     #[doc = " Option to draw contact points"]
     pub drawContacts: bool,
     #[doc = " Draw contact anchor A or B"]
-    pub drawAnchorA: ::std::os::raw::c_int,
+    pub drawAnchorA: bool,
     #[doc = " Option to visualize the graph coloring used for contacts and joints"]
     pub drawGraphColors: bool,
     #[doc = " Option to draw contact features"]
@@ -3314,8 +3355,6 @@ pub struct b3DebugDraw {
     pub drawContactNormals: bool,
     #[doc = " Option to draw contact normal forces"]
     pub drawContactForces: bool,
-    #[doc = " Option to draw contact friction forces"]
-    pub drawFrictionForces: bool,
     #[doc = " Option to draw islands as bounding boxes"]
     pub drawIslands: bool,
     #[doc = " User context that is passed as an argument to drawing callback functions"]
@@ -3398,7 +3437,7 @@ unsafe extern "C" {
     ) -> b3TreeStats;
 }
 unsafe extern "C" {
-    #[doc = " Query an AABB for the closest object. The callback function is called for each proxy that might be closest to the supplied point.\n @param tree the dynamic tree to query\n @param point the query point\n @param maskBits nodes are skipped if the bit-wise AND with the node category bits is zero\n @param requireAllBits nodes are skipped if the bit-wise AND with the node category bits does not equal the maskBits\n @param callback a user provided instance of b3TreeQueryClosestCallbackFcn\n @param context a user context object that is provided to the callback\n @param minDistanceSqr the initial and final minimum squared distance. Provide a small initial to restrict the search and\n improve performance. If the value is large this query has performance that scales linearly with the number of proxies and\n would be slower than a brute force search.\n\t@return performance data"]
+    #[doc = " Query an AABB for the closest object. The callback function is called for each proxy that might be closest to the supplied\n point.\n @param tree the dynamic tree to query\n @param point the query point\n @param maskBits nodes are skipped if the bit-wise AND with the node category bits is zero\n @param requireAllBits nodes are skipped if the bit-wise AND with the node category bits does not equal the maskBits\n @param callback a user provided instance of b3TreeQueryClosestCallbackFcn\n @param context a user context object that is provided to the callback\n @param minDistanceSqr the initial and final minimum squared distance. Provide a small initial to restrict the search and\n improve performance. If the value is large this query has performance that scales linearly with the number of proxies and\n would be slower than a brute force search.\n\t@return performance data"]
     pub fn b3DynamicTree_QueryClosest(
         tree: *const b3DynamicTree,
         point: b3Vec3,
@@ -3432,10 +3471,6 @@ unsafe extern "C" {
     ) -> b3TreeStats;
 }
 unsafe extern "C" {
-    #[doc = " Validate this tree. For testing."]
-    pub fn b3DynamicTree_Validate(tree: *const b3DynamicTree);
-}
-unsafe extern "C" {
     #[doc = " Get the height of the binary tree."]
     pub fn b3DynamicTree_GetHeight(tree: *const b3DynamicTree) -> ::std::os::raw::c_int;
 }
@@ -3461,6 +3496,10 @@ unsafe extern "C" {
 unsafe extern "C" {
     #[doc = " Get the number of bytes used by this tree"]
     pub fn b3DynamicTree_GetByteCount(tree: *const b3DynamicTree) -> ::std::os::raw::c_int;
+}
+unsafe extern "C" {
+    #[doc = " Validate this tree. For testing."]
+    pub fn b3DynamicTree_Validate(tree: *const b3DynamicTree);
 }
 unsafe extern "C" {
     #[doc = " Validate this tree has no enlarged AABBs. For testing."]
@@ -3711,11 +3750,11 @@ unsafe extern "C" {
     pub fn b3DestroyCompound(compound: *mut b3CompoundData);
 }
 unsafe extern "C" {
-    #[doc = " If bytes is null then this returns the number of required bytes. This clones all the\n data into the bytes buffer. This is expected to run offline or asynchronously.\n This mutates the compound to nullify pointers, leaving the compound in an unusable state."]
+    #[doc = " Cast the provided compound data to bytes, setting the internal pointers to null.\n Use this before serializing the compound bytes."]
     pub fn b3ConvertCompoundToBytes(compound: *mut b3CompoundData) -> *mut u8;
 }
 unsafe extern "C" {
-    #[doc = " Convert bytes to compound. This does not clone. The bytes must remain in scope while the\n compound is used. This is done to improve run-time performance and allow for instancing.\n The bytes are mutated to fixup pointers."]
+    #[doc = " Cast the provided bytes to compound data, setting up internal pointers.\n Use this after de-serializing the compound bytes."]
     pub fn b3ConvertBytesToCompound(
         bytes: *mut u8,
         byteCount: ::std::os::raw::c_int,
@@ -4005,35 +4044,36 @@ unsafe extern "C" {
     );
 }
 unsafe extern "C" {
-    #[doc = " Collide a capsule and a triangle."]
-    pub fn b3CollideCapsuleAndTriangle(
+    #[doc = " Collide a triangle and capsule. Normal points from triangle to capsule."]
+    pub fn b3CollideTriangleAndCapsule(
         manifold: *mut b3LocalManifold,
         capacity: ::std::os::raw::c_int,
-        capsuleA: *const b3Capsule,
-        triangleB: *const b3Vec3,
+        triangleA: *const b3Vec3,
+        capsuleB: *const b3Capsule,
         cache: *mut b3SimplexCache,
     );
 }
 unsafe extern "C" {
-    #[doc = " Collide a hull and a triangle."]
-    pub fn b3CollideHullAndTriangle(
+    #[doc = " Collide a triangle and hull. Normal points from triangle to hull."]
+    pub fn b3CollideTriangleAndHull(
         manifold: *mut b3LocalManifold,
         capacity: ::std::os::raw::c_int,
-        hullA: *const b3HullData,
         v1: b3Vec3,
         v2: b3Vec3,
         v3: b3Vec3,
         triangleFlags: ::std::os::raw::c_int,
+        hullB: *const b3HullData,
         cache: *mut b3SATCache,
+        enableSpeculative: bool,
     );
 }
 unsafe extern "C" {
-    #[doc = " Collide a sphere and a triangle."]
-    pub fn b3CollideSphereAndTriangle(
+    #[doc = " Collide a triangle and sphere. Normal points from triangle to sphere."]
+    pub fn b3CollideTriangleAndSphere(
         manifold: *mut b3LocalManifold,
         capacity: ::std::os::raw::c_int,
-        sphereA: *const b3Sphere,
-        triangleB: *const b3Vec3,
+        triangleA: *const b3Vec3,
+        sphereB: *const b3Sphere,
     );
 }
 unsafe extern "C" {
@@ -4325,14 +4365,6 @@ unsafe extern "C" {
     #[doc = " This is for internal testing"]
     pub fn b3World_EnableSpeculative(worldId: b3WorldId, flag: bool);
 }
-unsafe extern "C" {
-    #[doc = " Dump world to a text file. Saves only awake bodies and associated static bodies.\n Meshes are saved to binary b3m files."]
-    pub fn b3World_DumpAwake(worldId: b3WorldId);
-}
-unsafe extern "C" {
-    #[doc = " Dump world to a text file. Meshes are saved to binary b3m files."]
-    pub fn b3World_Dump(worldId: b3WorldId);
-}
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct b3Recording {
@@ -4410,8 +4442,12 @@ unsafe extern "C" {
     pub fn b3RecPlayer_Destroy(player: *mut b3RecPlayer);
 }
 unsafe extern "C" {
-    #[doc = " Advance one frame: dispatch ops until the next Step completes.\n @return true when a frame was stepped, false at end-of-recording"]
+    #[doc = " Advance one frame. dispatch ops until the next Step completes.\n @return true when a frame was stepped, false at end-of-recording"]
     pub fn b3RecPlayer_StepFrame(player: *mut b3RecPlayer) -> bool;
+}
+unsafe extern "C" {
+    #[doc = " Sub-step one frame. This will sub-step and return immediately after body creation.\n The next call will execute the time step. This allows bodies to be rendered\n at the creation pose."]
+    pub fn b3RecPlayer_SubStepFrame(player: *mut b3RecPlayer);
 }
 unsafe extern "C" {
     #[doc = " Rewind to frame 0 (in-place restore so the world id stays stable)."]
@@ -4436,6 +4472,10 @@ unsafe extern "C" {
 unsafe extern "C" {
     #[doc = " @return true when the op stream is exhausted"]
     pub fn b3RecPlayer_IsAtEnd(player: *const b3RecPlayer) -> bool;
+}
+unsafe extern "C" {
+    #[doc = " @return true when the op stream is paused between body creation and world step."]
+    pub fn b3RecPlayer_IsAtPreStep(player: *const b3RecPlayer) -> bool;
 }
 unsafe extern "C" {
     #[doc = " @return true when any StateHash mismatch has been detected"]
@@ -4587,11 +4627,11 @@ unsafe extern "C" {
     pub fn b3Body_SetType(bodyId: b3BodyId, type_: b3BodyType);
 }
 unsafe extern "C" {
-    #[doc = " Set the body name. Up to B3_BODY_NAME_LENGTH characters including null termination."]
+    #[doc = " Set the body name."]
     pub fn b3Body_SetName(bodyId: b3BodyId, name: *const ::std::os::raw::c_char);
 }
 unsafe extern "C" {
-    #[doc = " Get the body name."]
+    #[doc = " Get the body name. Returns an empty string if the name isn't set."]
     pub fn b3Body_GetName(bodyId: b3BodyId) -> *const ::std::os::raw::c_char;
 }
 unsafe extern "C" {
@@ -4615,23 +4655,23 @@ unsafe extern "C" {
     pub fn b3Body_GetTransform(bodyId: b3BodyId) -> b3WorldTransform;
 }
 unsafe extern "C" {
-    #[doc = " Set the world transform of a body. This acts as a teleport and is fairly expensive.\n @note Generally you should create a body with the intended transform.\n @see b3BodyDef::position and b3BodyDef::rotation"]
+    #[doc = " Set the world transform of a body. This acts as a teleport and is fairly expensive.\n @note Generally you should create a body with the intended transform.\n @see b3BodyDef::position and b3BodyDef::rotation."]
     pub fn b3Body_SetTransform(bodyId: b3BodyId, position: b3Pos, rotation: b3Quat);
 }
 unsafe extern "C" {
-    #[doc = " Get a local point on a body given a world point"]
+    #[doc = " Get a local point on a body given a world point."]
     pub fn b3Body_GetLocalPoint(bodyId: b3BodyId, worldPoint: b3Pos) -> b3Vec3;
 }
 unsafe extern "C" {
-    #[doc = " Get a world point on a body given a local point"]
+    #[doc = " Get a world point on a body given a local point."]
     pub fn b3Body_GetWorldPoint(bodyId: b3BodyId, localPoint: b3Vec3) -> b3Pos;
 }
 unsafe extern "C" {
-    #[doc = " Get a local vector on a body given a world vector"]
+    #[doc = " Get a local vector on a body given a world vector."]
     pub fn b3Body_GetLocalVector(bodyId: b3BodyId, worldVector: b3Vec3) -> b3Vec3;
 }
 unsafe extern "C" {
-    #[doc = " Get a world vector on a body given a local vector"]
+    #[doc = " Get a world vector on a body given a local vector."]
     pub fn b3Body_GetWorldVector(bodyId: b3BodyId, localVector: b3Vec3) -> b3Vec3;
 }
 unsafe extern "C" {
@@ -4639,15 +4679,15 @@ unsafe extern "C" {
     pub fn b3Body_GetLinearVelocity(bodyId: b3BodyId) -> b3Vec3;
 }
 unsafe extern "C" {
-    #[doc = " Get the angular velocity of a body in radians per second"]
+    #[doc = " Get the angular velocity of a body in radians per second."]
     pub fn b3Body_GetAngularVelocity(bodyId: b3BodyId) -> b3Vec3;
 }
 unsafe extern "C" {
-    #[doc = " Set the linear velocity of a body. Usually in meters per second."]
+    #[doc = " Set the linear velocity of a body at the center of mass. Usually in meters per second."]
     pub fn b3Body_SetLinearVelocity(bodyId: b3BodyId, linearVelocity: b3Vec3);
 }
 unsafe extern "C" {
-    #[doc = " Set the angular velocity of a body in radians per second"]
+    #[doc = " Set the angular velocity of a body in radians per second."]
     pub fn b3Body_SetAngularVelocity(bodyId: b3BodyId, angularVelocity: b3Vec3);
 }
 unsafe extern "C" {
@@ -4709,11 +4749,11 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     #[doc = " Get the center of mass position of the body in local space"]
-    pub fn b3Body_GetLocalCenterOfMass(bodyId: b3BodyId) -> b3Vec3;
+    pub fn b3Body_GetLocalCenter(bodyId: b3BodyId) -> b3Vec3;
 }
 unsafe extern "C" {
     #[doc = " Get the center of mass position of the body in world space"]
-    pub fn b3Body_GetWorldCenterOfMass(bodyId: b3BodyId) -> b3Pos;
+    pub fn b3Body_GetWorldCenter(bodyId: b3BodyId) -> b3Pos;
 }
 unsafe extern "C" {
     #[doc = " Override the body's mass properties. Normally this is computed automatically using the\n shape geometry and density. This information is lost if a shape is added or removed or if the\n body type changes."]
@@ -4804,6 +4844,14 @@ unsafe extern "C" {
     pub fn b3Body_IsBullet(bodyId: b3BodyId) -> bool;
 }
 unsafe extern "C" {
+    #[doc = " Allow this body to rotate fast. Useful for axially symmetric bodies, such as vehicle wheels.\n Normally rotation speed is clamped to improve CCD. However, this clamping is unnecessary for\n bodies that only rotate fast around an axis of symmetry."]
+    pub fn b3Body_AllowFastRotation(bodyId: b3BodyId, flag: bool);
+}
+unsafe extern "C" {
+    #[doc = " Is this body allowed to rotate fast?"]
+    pub fn b3Body_IsFastRotationAllowed(bodyId: b3BodyId) -> bool;
+}
+unsafe extern "C" {
     #[doc = " Enable or disable contact recycling for this body. Contact recycling is a performance optimization\n that reuses contact manifolds when bodies move slightly. Disabling it can avoid ghost collisions\n on characters at the cost of higher per-step work. Existing contacts retain their prior setting;\n only contacts created after this call see the new value.\n @see b3BodyDef::enableContactRecycling"]
     pub fn b3Body_EnableContactRecycling(bodyId: b3BodyId, flag: bool);
 }
@@ -4813,7 +4861,7 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     #[doc = " Enable/disable hit events on all shapes\n @see b3ShapeDef::enableHitEvents"]
-    pub fn b3Body_EnableHitEvents(bodyId: b3BodyId, enableHitEvents: bool);
+    pub fn b3Body_EnableHitEvents(bodyId: b3BodyId, flag: bool);
 }
 unsafe extern "C" {
     #[doc = " Get the world that owns this body"]
@@ -4961,8 +5009,8 @@ unsafe extern "C" {
     ) -> b3ShapeId;
 }
 unsafe extern "C" {
-    #[doc = " Compound shapes are only allowed on static bodies."]
-    pub fn b3CreateCompoundShape(
+    #[doc = " Baked compound shapes are only allowed on static bodies.\n Note: runtime compounds are achieved by adding multiple shapes to a body.\n Runtime compounds can be dynamic and/or kinematic."]
+    pub fn b3CreateBakedCompoundShape(
         bodyId: b3BodyId,
         def: *mut b3ShapeDef,
         compound: *const b3CompoundData,
@@ -4991,6 +5039,14 @@ unsafe extern "C" {
 unsafe extern "C" {
     #[doc = " Returns true if the shape is a sensor"]
     pub fn b3Shape_IsSensor(shapeId: b3ShapeId) -> bool;
+}
+unsafe extern "C" {
+    #[doc = " Set the shape name."]
+    pub fn b3Shape_SetName(shapeId: b3ShapeId, name: *const ::std::os::raw::c_char);
+}
+unsafe extern "C" {
+    #[doc = " Get the shape name. Returns an empty string if the name isn't set."]
+    pub fn b3Shape_GetName(shapeId: b3ShapeId) -> *const ::std::os::raw::c_char;
 }
 unsafe extern "C" {
     #[doc = " Set the user data for a shape"]

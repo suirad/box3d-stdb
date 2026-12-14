@@ -207,7 +207,7 @@ const conn = DbConnection.builder()
     refreshHUD();
     connection.subscriptionBuilder()
       .onApplied(() => refreshHUD())
-      .subscribe([tables.b3_body, tables.game_body, tables.score, tables.connected, tables.tuning, tables.energy_stat]);
+      .subscribe([tables.b3Body, tables.gameBody, tables.score, tables.connected, tables.tuning, tables.energyStat]);
   })
   .onConnectError((_ctx, err) => {
     connStatus = `error: ${err.message}`;
@@ -220,7 +220,7 @@ const conn = DbConnection.builder()
   .build();
 
 // ── Table callbacks ───────────────────────────────────────────────────────────
-conn.db.game_body.onInsert((_ctx, row) => {
+conn.db.gameBody.onInsert((_ctx, row) => {
   if (meshes.has(row.bodyKey)) return; // resubscribe replays inserts; keep the live mesh
   const h2 = row.half * 2;
   const mesh = new THREE.Mesh(
@@ -241,7 +241,7 @@ conn.db.game_body.onInsert((_ctx, row) => {
   refreshHUD();
 });
 
-conn.db.game_body.onDelete((_ctx, row) => {
+conn.db.gameBody.onDelete((_ctx, row) => {
   const mesh = meshes.get(row.bodyKey);
   if (!mesh) return;
   scene.remove(mesh);
@@ -252,21 +252,21 @@ conn.db.game_body.onDelete((_ctx, row) => {
   refreshHUD();
 });
 
-conn.db.b3_body.onInsert((_ctx, row) => {
+conn.db.b3Body.onInsert((_ctx, row) => {
   if (row.worldKey !== WORLD_KEY) return;
   latestPose.set(row.bodyKey, row);
   const mesh = meshes.get(row.bodyKey);
   if (mesh) applyPose(mesh, row);
 });
 
-conn.db.b3_body.onUpdate((_ctx, _old, row) => {
+conn.db.b3Body.onUpdate((_ctx, _old, row) => {
   if (row.worldKey !== WORLD_KEY) return;
   latestPose.set(row.bodyKey, row);
   const mesh = meshes.get(row.bodyKey);
   if (mesh) applyPose(mesh, row);
 });
 
-conn.db.b3_body.onDelete((_ctx, row) => {
+conn.db.b3Body.onDelete((_ctx, row) => {
   if (row.worldKey !== WORLD_KEY) return;
   latestPose.delete(row.bodyKey);
 });
@@ -279,8 +279,8 @@ const readEnergy = (row: { steps: bigint; awakeSubsteps: bigint }) => {
   moduleTev = Number(row.steps) * BASE_STEP_TEV + Number(row.awakeSubsteps) * PER_AWAKE_SUBSTEP_TEV;
   refreshHUD();
 };
-conn.db.energy_stat.onInsert((_ctx, row) => readEnergy(row));
-conn.db.energy_stat.onUpdate((_ctx, _old, row) => readEnergy(row));
+conn.db.energyStat.onInsert((_ctx, row) => readEnergy(row));
+conn.db.energyStat.onUpdate((_ctx, _old, row) => readEnergy(row));
 
 // Live user count = live connection rows. Read the cache count so a resubscribe replay can't drift it.
 const countUsers = () => { userCount = Number(conn.db.connected.count()); refreshHUD(); };

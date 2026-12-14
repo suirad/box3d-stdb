@@ -54,7 +54,14 @@ fn spawn_scene(w: &mut box3d_stdb::WorldCtx<'_>) -> Result<(), String> {
     ground.create_box(Vec3::new(50.0, 50.0, 1.0), ShapeDef::default());
     // No mirror overlay on rebuild (ephemeral): the ball always restarts at z=5.
     let ball = w.spawn(BALL_KEY, BodyDef::dynamic_at(Vec3::new(0.0, 0.0, 5.0)))?;
-    ball.create_sphere(Vec3::ZERO, 0.5, ShapeDef { density: 1.0, ..ShapeDef::default() });
+    ball.create_sphere(
+        Vec3::ZERO,
+        0.5,
+        ShapeDef {
+            density: 1.0,
+            ..ShapeDef::default()
+        },
+    );
     Ok(())
 }
 
@@ -88,7 +95,12 @@ pub fn tick(ctx: &ReducerContext, timer: TickTimer) -> Result<(), String> {
         return Err("tick may only be called by the scheduler".into());
     }
     let res = box3d_stdb::with_world_paced(ctx, timer.world_key, spawn_scene, |_w| Ok(()))?;
-    let tick = ctx.db.b3_world().world_key().find(timer.world_key).map_or(0, |w| w.tick);
+    let tick = ctx
+        .db
+        .b3_world()
+        .world_key()
+        .find(timer.world_key)
+        .map_or(0, |w| w.tick);
     for m in &res.events.moves {
         ctx.db.ball_pos().insert(BallPos {
             world_key: timer.world_key,
@@ -121,24 +133,17 @@ pub fn teardown_world(ctx: &ReducerContext, world_key: u64) -> Result<(), String
 /// Jump if the ball is resting on the ground.
 #[spacetimedb::reducer]
 pub fn jump(ctx: &ReducerContext, world_key: u64) -> Result<(), String> {
-    box3d_stdb::with_world(
-        ctx,
-        world_key,
-        DT,
-        SUBSTEPS,
-        spawn_scene,
-        |w| {
-            let id = w.body_id(BALL_KEY).ok_or("no ball")?;
-            let t = id.transform().ok_or("ball body invalid")?;
-            // Grounded = resting height (radius 0.5 on ground top z=0) + small tolerance; a
-            // contact check replaces this when step events are consumed.
-            if t.p.z <= 0.51 {
-                // A resting ball is asleep and would ignore the velocity set.
-                w.wake(BALL_KEY)?;
-                id.set_linear_velocity(box3d::Vec3::new(0.0, 0.0, 6.0));
-            }
-            Ok(())
-        },
-    )
+    box3d_stdb::with_world(ctx, world_key, DT, SUBSTEPS, spawn_scene, |w| {
+        let id = w.body_id(BALL_KEY).ok_or("no ball")?;
+        let t = id.transform().ok_or("ball body invalid")?;
+        // Grounded = resting height (radius 0.5 on ground top z=0) + small tolerance; a
+        // contact check replaces this when step events are consumed.
+        if t.p.z <= 0.51 {
+            // A resting ball is asleep and would ignore the velocity set.
+            w.wake(BALL_KEY)?;
+            id.set_linear_velocity(box3d::Vec3::new(0.0, 0.0, 6.0));
+        }
+        Ok(())
+    })
     .map(|_| ())
 }

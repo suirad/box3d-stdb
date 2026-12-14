@@ -100,7 +100,7 @@ spacetime call $DB step_world 300; or true
 probe after-orphan
 # +1 proves the forget: a wrongful b3DestroyWorld would return the count to baseline
 assert_eq "worlds after orphan reconcile (forgotten, not destroyed)" (get_worlds after-orphan) (math $wo + 1)
-assert_eq "bytes after orphan reconcile (one world leaked)" (math (get_bytes after-orphan) - $bo) 164380
+assert_eq "bytes after orphan reconcile (one world leaked)" (math (get_bytes after-orphan) - $bo) (math $bf - $b0)
 
 echo ""
 echo "Results: $pass passed, $fail failed"

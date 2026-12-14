@@ -50,7 +50,14 @@ fn spawn_scene(w: &mut box3d_stdb::WorldCtx<'_>) -> Result<(), String> {
     // Fresh world: ball at z=5. On rebuild the glue overlays the surviving mirror row
     // (position + velocity) so a mid-flight ball resumes its arc.
     let ball = w.spawn(BALL_KEY, BodyDef::dynamic_at(Vec3::new(0.0, 0.0, 5.0)))?;
-    ball.create_sphere(Vec3::ZERO, 0.5, ShapeDef { density: 1.0, ..ShapeDef::default() });
+    ball.create_sphere(
+        Vec3::ZERO,
+        0.5,
+        ShapeDef {
+            density: 1.0,
+            ..ShapeDef::default()
+        },
+    );
     Ok(())
 }
 
@@ -68,7 +75,10 @@ fn ball_heights(ctx: &AnonymousViewContext) -> Vec<BallHeight> {
         .world_key()
         .filter(0u64..)
         .filter(|r| r.body_key == BALL_KEY)
-        .map(|r| BallHeight { body_key: r.body_key, z: r.pz })
+        .map(|r| BallHeight {
+            body_key: r.body_key,
+            z: r.pz,
+        })
         .collect()
 }
 
@@ -103,8 +113,7 @@ pub fn tick_proc(ctx: &mut ProcedureContext, timer: TickTimer) -> Result<(), Str
     let wk = timer.world_key;
     ctx.try_with_tx(|tx| {
         // `spawn_scene` is a named fn (no captures) → trivially Fn, safe to pass directly.
-        box3d_stdb::with_world_paced(tx, wk, spawn_scene, |_w| Ok(()))
-            .map(|_| ())
+        box3d_stdb::with_world_paced(tx, wk, spawn_scene, |_w| Ok(())).map(|_| ())
     })
 }
 
@@ -117,8 +126,7 @@ pub fn burst_sim(ctx: &mut ProcedureContext, world_key: u64) -> Result<(), Strin
     let wk = world_key;
     for _ in 0..30 {
         ctx.try_with_tx(|tx| {
-            box3d_stdb::with_world(tx, wk, DT, SUBSTEPS, spawn_scene, |_w| Ok(()))
-                .map(|_| ())
+            box3d_stdb::with_world(tx, wk, DT, SUBSTEPS, spawn_scene, |_w| Ok(())).map(|_| ())
         })?;
         // Pace the next step to one DT after the current procedure timestamp; sleep_until
         // updates ctx.timestamp to the actual wake time so each target accumulates correctly.

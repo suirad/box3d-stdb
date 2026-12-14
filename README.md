@@ -29,14 +29,14 @@ Your module's `Cargo.toml`:
 crate-type = ["cdylib"]
 
 [dependencies]
-spacetimedb = "2.6"
-box3d = "0.1.14"
-box3d-stdb = { git = "https://github.com/suirad/box3d-stdb", tag = "v0.1.14-r3" }
+spacetimedb = "2.18"
+box3d = "0.3.1"
+box3d-stdb = { git = "https://github.com/suirad/box3d-stdb", tag = "v0.1.16-r1" }
 
 # Reroute the wrapper's box3d-sys to the wasm-ready build in this repo.
 # Cargo only honors [patch] in the workspace root manifest. Pin the same tag.
 [patch.crates-io]
-box3d-sys = { git = "https://github.com/suirad/box3d-stdb", tag = "v0.1.14-r3" }
+box3d-sys = { git = "https://github.com/suirad/box3d-stdb", tag = "v0.1.16-r1" }
 ```
 
 > **Why git, not crates.io:** the drop-in `box3d-sys` must carry the exact upstream package name
@@ -345,7 +345,7 @@ option for a `[patch]`-target crate). To cut a release:
 
 1. Verify the runtime gates (Maintenance step 6) and that `CHANGELOG.md` covers the changes
 2. Move the `[Unreleased]` changelog section under a `v<box3d-sys version>-rN` heading
-3. Tag: `git tag v0.1.14-rN && git push --tags` — consumers pin this tag in both their
+3. Tag: `git tag v0.1.16-rN && git push --tags` — consumers pin this tag in both their
    dependency and `[patch]` lines
 4. Consumers must clone with submodules (`--recurse-submodules`); cargo git deps handle this
    automatically

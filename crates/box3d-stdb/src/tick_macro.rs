@@ -30,7 +30,7 @@
 /// 2. **Arm helper** — `fn ensure_ticking(ctx, world_key)` that calls `resume_full_rate` then
 ///    inserts a timer row if none exists for that world.
 ///
-/// # Boundary note 
+/// # Boundary note
 ///
 /// `#[spacetimedb::table]` cannot be applied inside a `macro_rules!` expansion on stable Rust
 /// with spacetimedb 2.6.1: the proc-macro's `query_builder_helper_structs` applies
@@ -105,20 +105,13 @@ macro_rules! tick_schedule {
     ) => {
         // 1. Tick reducer — scheduler-only; parks by deleting this world's timer rows.
         #[spacetimedb::reducer]
-        pub fn $reducer(
-            ctx: &spacetimedb::ReducerContext,
-            timer: $Row,
-        ) -> Result<(), String> {
+        pub fn $reducer(ctx: &spacetimedb::ReducerContext, timer: $Row) -> Result<(), String> {
             if ctx.sender() != ctx.database_identity() {
                 return Err("tick may only be called by the scheduler".into());
             }
             let world_key = timer.world_key;
-            let res = $crate::with_world_paced(
-                ctx,
-                world_key,
-                |w| $rebuild(ctx, w),
-                |w| $game(ctx, w),
-            )?;
+            let res =
+                $crate::with_world_paced(ctx, world_key, |w| $rebuild(ctx, w), |w| $game(ctx, w))?;
             $post(ctx, &res)?;
             if res.directive == $crate::TickDirective::Park {
                 // Collect-then-delete: mutating the table mid-iteration is undefined territory.
@@ -137,10 +130,7 @@ macro_rules! tick_schedule {
         }
 
         // 2. Arm helper — resume full rate + re-arm.
-        pub fn $ensure(
-            ctx: &spacetimedb::ReducerContext,
-            world_key: u64,
-        ) -> Result<(), String> {
+        pub fn $ensure(ctx: &spacetimedb::ReducerContext, world_key: u64) -> Result<(), String> {
             let was_parked = $crate::resume_full_rate(ctx, world_key)?;
             if was_parked {
                 // The parked flag is the transactional truth, not row presence: a row seen here

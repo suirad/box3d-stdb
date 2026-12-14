@@ -1,7 +1,7 @@
 [package]
 name = "box3d-stdb"
 # Tracks the box3d wrapper version it re-exports.
-version = "0.1.14"
+version = "0.3.1"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/suirad/box3d-stdb"
@@ -17,10 +17,10 @@ simd = ["box3d-sys/simd"]
 public-mirror = []
 
 [dependencies]
-spacetimedb = "2.6"
-box3d = "0.1.14"
+spacetimedb = "2.18"
+box3d = "0.3.1"
 # Deliberately direct (wrapper already pulls sys): feature forwarding requires
 # it, and the glue layer needs raw FFI (step events, internal APIs).
-box3d-sys = "0.1.14"
+box3d-sys = "0.1.16"
 # The `log` facade — SpacetimeDB modules install a logger, so this reaches the module log.
 log = "0.4"

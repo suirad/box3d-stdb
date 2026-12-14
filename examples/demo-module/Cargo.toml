@@ -9,9 +9,9 @@ crate-type = ["cdylib"]
 
 # SIMD is on by default (from box3d-sys); build with BOX3D_FORCE_SCALAR=1 for scalar.
 [dependencies]
-spacetimedb = "2.6"
-box3d = "0.1.14"
-box3d-sys = "0.1.14"
+spacetimedb = "2.18"
+box3d = "0.3.1"
+box3d-sys = "0.1.16"
 box3d-stdb = { path = "../../crates/box3d-stdb" }
 log = "0.4"
 
