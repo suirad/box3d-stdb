@@ -214,7 +214,12 @@ fn spawn_scene(ctx: &ReducerContext, w: &mut box3d_stdb::WorldCtx<'_>) -> Result
 /// Per-tick game logic: drain pending despawns before the step so destroyed bodies don't
 /// inflate the awake count or trigger spurious sensor events.
 fn game_logic(ctx: &ReducerContext, w: &mut box3d_stdb::WorldCtx<'_>) -> Result<(), String> {
-    let to_despawn: Vec<u64> = ctx.db.pending_despawn().iter().map(|r| r.body_key).collect();
+    let to_despawn: Vec<u64> = ctx
+        .db
+        .pending_despawn()
+        .iter()
+        .map(|r| r.body_key)
+        .collect();
     for key in to_despawn {
         // Tolerate unknown-key error — body may have already been removed.
         let _ = w.destroy(key);
@@ -226,7 +231,9 @@ fn game_logic(ctx: &ReducerContext, w: &mut box3d_stdb::WorldCtx<'_>) -> Result<
     // free so a carried body tumbles naturally. Bodies in pending_despawn were already drained
     // above; body_id() returning None covers anything that despawned mid-drag.
     for d in ctx.db.drag_state().iter() {
-        let Some(id) = w.body_id(d.body_key) else { continue };
+        let Some(id) = w.body_id(d.body_key) else {
+            continue;
+        };
         let Some(t) = id.transform() else { continue };
         // Floor the z target so a drag can't push the body through the ground plane.
         let target_z = d.tz.max(DRAG_MIN_Z);
@@ -239,7 +246,9 @@ fn game_logic(ctx: &ReducerContext, w: &mut box3d_stdb::WorldCtx<'_>) -> Result<
         // A sleeping body silently ignores velocity sets, so wake it first.
         // Unreachable Err today (body_id above proved the key), but a refactor away from
         // erroring the whole tick — a failed wake just skips this row.
-        if w.wake(d.body_key).is_err() { continue; }
+        if w.wake(d.body_key).is_err() {
+            continue;
+        }
         id.set_linear_velocity(box3d::Vec3::new(
             dx / dist * speed,
             dy / dist * speed,
@@ -276,12 +285,11 @@ fn post_tick(ctx: &ReducerContext, res: &box3d_stdb::PacedResult<()>) -> Result<
         let movers = res.events.moves.len() as u64;
         let steps = u64::from(res.steps_run);
         let subs = u64::from(res.substeps as u32);
-        let mut s = ctx
-            .db
-            .energy_stat()
-            .id()
-            .find(0)
-            .unwrap_or(EnergyStat { id: 0, steps: 0, awake_substeps: 0 });
+        let mut s = ctx.db.energy_stat().id().find(0).unwrap_or(EnergyStat {
+            id: 0,
+            steps: 0,
+            awake_substeps: 0,
+        });
         s.steps += steps;
         s.awake_substeps += movers * steps * subs;
         if ctx.db.energy_stat().id().find(0).is_some() {
@@ -315,10 +323,15 @@ box3d_stdb::tick_schedule! {
 pub fn init(ctx: &ReducerContext) {
     box3d_stdb::install_box3d_logging();
     if ctx.db.score().id().find(0).is_none() {
-        ctx.db.score().insert(Score { id: 0, pit_count: 0 });
+        ctx.db.score().insert(Score {
+            id: 0,
+            pit_count: 0,
+        });
     }
     if ctx.db.body_key_gen().id().find(0).is_none() {
-        ctx.db.body_key_gen().insert(BodyKeyGen { id: 0, next: 100 });
+        ctx.db
+            .body_key_gen()
+            .insert(BodyKeyGen { id: 0, next: 100 });
     }
     if ctx.db.tuning().id().find(0).is_none() {
         ctx.db.tuning().insert(Tuning {
@@ -345,14 +358,23 @@ pub fn client_connected(ctx: &ReducerContext) -> Result<(), String> {
             &box3d_stdb::WorldDef {
                 tick: box3d_stdb::TickPolicy::adaptive(
                     vec![
-                        box3d_stdb::Tier { dt: 1.0 / 60.0, substeps: 4 }, // FULL
-                        box3d_stdb::Tier { dt: 1.0 / 60.0, substeps: 2 }, // SLOW: halved substeps
-                        box3d_stdb::Tier { dt: 1.0 / 20.0, substeps: 2 }, // CRAWL: 3× fewer steps/sec
+                        box3d_stdb::Tier {
+                            dt: 1.0 / 60.0,
+                            substeps: 4,
+                        }, // FULL
+                        box3d_stdb::Tier {
+                            dt: 1.0 / 60.0,
+                            substeps: 2,
+                        }, // SLOW: halved substeps
+                        box3d_stdb::Tier {
+                            dt: 1.0 / 20.0,
+                            substeps: 2,
+                        }, // CRAWL: 3× fewer steps/sec
                     ],
-                    2.0,  // slow_v: below this max speed a scene may demote
-                    60,   // k_slow: consecutive slow ticks before demoting one tier (~1 s at FULL)
-                    30,   // k_quiet: consecutive all-asleep ticks before parking the timer
-                    4,    // max_catchup
+                    2.0, // slow_v: below this max speed a scene may demote
+                    60,  // k_slow: consecutive slow ticks before demoting one tier (~1 s at FULL)
+                    30,  // k_quiet: consecutive all-asleep ticks before parking the timer
+                    4,   // max_catchup
                 ),
                 ..box3d_stdb::WorldDef::default()
             },
@@ -394,7 +416,9 @@ fn queue_kill(ctx: &ReducerContext, k: u64) {
     if k < 100 || ctx.db.pending_despawn().body_key().find(k).is_some() {
         return;
     }
-    ctx.db.pending_despawn().insert(PendingDespawn { body_key: k });
+    ctx.db
+        .pending_despawn()
+        .insert(PendingDespawn { body_key: k });
     if let Some(mut s) = ctx.db.score().id().find(0) {
         s.pit_count += 1;
         ctx.db.score().id().update(s);
@@ -417,18 +441,36 @@ pub fn spawn_body(ctx: &ReducerContext, kind: u8, x: f32, y: f32) -> Result<(), 
     let y = y.clamp(-14.0, 14.0);
     let half = 0.5_f32;
     let key = alloc_key(ctx)?;
-    ctx.db.game_body().insert(GameBody { body_key: key, kind, half });
-    box3d_stdb::with_world(ctx, WORLD_KEY, DT, SUBSTEPS, |w| spawn_scene(ctx, w), |w| {
-        if w.body_id(key).is_none() {
-            let body = w.spawn(key, BodyDef::dynamic_at(Vec3::new(x, y, 3.0)))?;
-            attach_shape(body, kind, half);
-        } else {
-            // Cold rebuild already respawned this key at the nominal drop point; move it to the
-            // requested spot. Unknown-key is impossible here, so the error is safe to drop.
-            let _ = w.set_transform(key, Vec3::new(x, y, 3.0), Quat { v: Vec3::ZERO, s: 1.0 });
-        }
-        Ok(())
-    })
+    ctx.db.game_body().insert(GameBody {
+        body_key: key,
+        kind,
+        half,
+    });
+    box3d_stdb::with_world(
+        ctx,
+        WORLD_KEY,
+        DT,
+        SUBSTEPS,
+        |w| spawn_scene(ctx, w),
+        |w| {
+            if w.body_id(key).is_none() {
+                let body = w.spawn(key, BodyDef::dynamic_at(Vec3::new(x, y, 3.0)))?;
+                attach_shape(body, kind, half);
+            } else {
+                // Cold rebuild already respawned this key at the nominal drop point; move it to the
+                // requested spot. Unknown-key is impossible here, so the error is safe to drop.
+                let _ = w.set_transform(
+                    key,
+                    Vec3::new(x, y, 3.0),
+                    Quat {
+                        v: Vec3::ZERO,
+                        s: 1.0,
+                    },
+                );
+            }
+            Ok(())
+        },
+    )
     .map(|_| ())
 }
 
@@ -445,17 +487,24 @@ pub fn shoot(
 ) -> Result<(), String> {
     let dir = normalize_or_err(dx, dy, dz)?;
     ensure_ticking(ctx, WORLD_KEY)?;
-    box3d_stdb::with_world(ctx, WORLD_KEY, DT, SUBSTEPS, |w| spawn_scene(ctx, w), |w| {
-        if let Some(hit) = w.cast_ray_closest(Vec3::new(ox, oy, oz), scale(dir, 100.0)) {
-            if let Some(k) = hit.body_key {
-                if k >= 100 {
-                    // Ignore error: body may have just been despawned between ray and impulse.
-                    let _ = w.apply_impulse(k, scale(dir, SHOOT_IMPULSE), hit.point);
+    box3d_stdb::with_world(
+        ctx,
+        WORLD_KEY,
+        DT,
+        SUBSTEPS,
+        |w| spawn_scene(ctx, w),
+        |w| {
+            if let Some(hit) = w.cast_ray_closest(Vec3::new(ox, oy, oz), scale(dir, 100.0)) {
+                if let Some(k) = hit.body_key {
+                    if k >= 100 {
+                        // Ignore error: body may have just been despawned between ray and impulse.
+                        let _ = w.apply_impulse(k, scale(dir, SHOOT_IMPULSE), hit.point);
+                    }
                 }
             }
-        }
-        Ok(())
-    })
+            Ok(())
+        },
+    )
     .map(|_| ())
 }
 
@@ -482,25 +531,43 @@ pub fn launch(
     ensure_ticking(ctx, WORLD_KEY)?;
     let half = 0.5_f32;
     let key = alloc_key(ctx)?;
-    ctx.db.game_body().insert(GameBody { body_key: key, kind, half });
+    ctx.db.game_body().insert(GameBody {
+        body_key: key,
+        kind,
+        half,
+    });
     let px = (ox + dir.x).clamp(-14.0, 14.0);
     let py = (oy + dir.y).clamp(-14.0, 14.0);
     let pz = (oz + dir.z).clamp(1.0, 10.0);
-    box3d_stdb::with_world(ctx, WORLD_KEY, DT, SUBSTEPS, |w| spawn_scene(ctx, w), |w| {
-        if w.body_id(key).is_none() {
-            let id = w.spawn(key, BodyDef::dynamic_at(Vec3::new(px, py, pz)))?;
-            attach_shape(id, kind, half);
-        } else {
-            // Cold rebuild already respawned this key at the nominal drop point; move it to the
-            // requested spot. Unknown-key is impossible here, so the error is safe to drop.
-            let _ = w.set_transform(key, Vec3::new(px, py, pz), Quat { v: Vec3::ZERO, s: 1.0 });
-        }
-        // Set velocity whether warm (just spawned) or rebuild (spawn_scene placed at default pos).
-        if let Some(id) = w.body_id(key) {
-            id.set_linear_velocity(scale(dir, LAUNCH_SPEED));
-        }
-        Ok(())
-    })
+    box3d_stdb::with_world(
+        ctx,
+        WORLD_KEY,
+        DT,
+        SUBSTEPS,
+        |w| spawn_scene(ctx, w),
+        |w| {
+            if w.body_id(key).is_none() {
+                let id = w.spawn(key, BodyDef::dynamic_at(Vec3::new(px, py, pz)))?;
+                attach_shape(id, kind, half);
+            } else {
+                // Cold rebuild already respawned this key at the nominal drop point; move it to the
+                // requested spot. Unknown-key is impossible here, so the error is safe to drop.
+                let _ = w.set_transform(
+                    key,
+                    Vec3::new(px, py, pz),
+                    Quat {
+                        v: Vec3::ZERO,
+                        s: 1.0,
+                    },
+                );
+            }
+            // Set velocity whether warm (just spawned) or rebuild (spawn_scene placed at default pos).
+            if let Some(id) = w.body_id(key) {
+                id.set_linear_velocity(scale(dir, LAUNCH_SPEED));
+            }
+            Ok(())
+        },
+    )
     .map(|_| ())
 }
 
@@ -526,9 +593,21 @@ pub fn drag_start(
     ensure_ticking(ctx, WORLD_KEY)?;
     // Upsert: replace any prior drag row for this connection.
     if ctx.db.drag_state().connection().find(connection).is_some() {
-        ctx.db.drag_state().connection().update(DragState { connection, body_key, tx, ty, tz });
+        ctx.db.drag_state().connection().update(DragState {
+            connection,
+            body_key,
+            tx,
+            ty,
+            tz,
+        });
     } else {
-        ctx.db.drag_state().insert(DragState { connection, body_key, tx, ty, tz });
+        ctx.db.drag_state().insert(DragState {
+            connection,
+            body_key,
+            tx,
+            ty,
+            tz,
+        });
     }
     Ok(())
 }
@@ -575,7 +654,12 @@ pub fn teardown_world(ctx: &ReducerContext) -> Result<(), String> {
     for k in body_keys {
         ctx.db.game_body().body_key().delete(k);
     }
-    let pending: Vec<u64> = ctx.db.pending_despawn().iter().map(|r| r.body_key).collect();
+    let pending: Vec<u64> = ctx
+        .db
+        .pending_despawn()
+        .iter()
+        .map(|r| r.body_key)
+        .collect();
     for k in pending {
         ctx.db.pending_despawn().body_key().delete(k);
     }

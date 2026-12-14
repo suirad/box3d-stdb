@@ -1,7 +1,7 @@
 # This package replaces crates.io box3d-sys via [patch.crates-io]; name/version/links must track upstream.
 [package]
 name = "box3d-sys"
-version = "0.1.14"
+version = "0.1.16"
 edition = "2021"
 links = "box3d"
 license = "MIT"

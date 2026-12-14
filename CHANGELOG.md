@@ -5,6 +5,24 @@ they build on (see README maintenance policy).
 
 ## [Unreleased]
 
+### SpacetimeDB 2.18, box3d wrapper 0.3.1
+
+- **BREAKING — SpacetimeDB 2.6 → 2.18** in the crate and every example. SpacetimeDB 2.18
+  requires **rustc 1.97**; build modules with `RUSTUP_TOOLCHAIN=1.97` (or newer stable).
+- **BREAKING — box3d wrapper 0.1.14 → 0.3.1**; `box3d-sys` tracks upstream 0.1.16 and
+  `box3d-stdb` is now 0.3.1. `vendor/box3d` moves 16 commits to `3fc20f5`, the commit
+  box3d-sys 0.1.16 vendors. Upstream `main` is 36 commits further, but its public headers
+  changed heavily since and the crates.io wrapper does not build against them yet.
+- Bindings regenerated with bindgen against the new headers (enum aliases still rewritten to
+  `c_int`).
+- Upstream box3d-sys 0.1.16's `double-precision` feature is not offered: the stdb build ships
+  single-precision bindings only, so enabling `box3d/double-precision` fails resolution.
+- `scripts/test-c-mem.fish`: the orphan check compares against the measured size of one
+  empty world instead of a hard-coded byte count (164380 → 164076 with this box3d).
+- `cargo fmt` applied across the crate and examples (master did not pass `fmt --check`).
+- `examples/sandbox-client`: `spacetimedb` npm 2.18, bindings regenerated, and table
+  accessors moved to the new camelCase names (`b3Body`, `gameBody`, `energyStat`).
+
 ## v0.1.14-r3 — 2026-07-09
 
 ### Activity-adaptive ticking (crate-native)

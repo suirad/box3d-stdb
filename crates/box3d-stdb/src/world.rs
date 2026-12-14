@@ -119,7 +119,13 @@ impl TickPolicy {
     }
 
     /// Full adaptive ladder with settle-park.
-    pub fn adaptive(tiers: Vec<Tier>, slow_v: f32, k_slow: u32, k_quiet: u32, max_catchup: u32) -> Self {
+    pub fn adaptive(
+        tiers: Vec<Tier>,
+        slow_v: f32,
+        k_slow: u32,
+        k_quiet: u32,
+        max_catchup: u32,
+    ) -> Self {
         TickPolicy {
             tiers,
             slow_v,
@@ -452,7 +458,9 @@ impl WorldCtx<'_> {
             .keys
             .get(&key)
             .ok_or_else(|| format!("box3d-stdb: unknown body key {key}"))?;
-        unsafe { sys::b3Body_ApplyLinearImpulse(body_raw(bits), impulse.into(), point.into(), true) };
+        unsafe {
+            sys::b3Body_ApplyLinearImpulse(body_raw(bits), impulse.into(), point.into(), true)
+        };
         Ok(())
     }
 
@@ -744,7 +752,8 @@ pub fn with_world_paced<R>(
     // Resolve the pre-step tier from the stored policy; step_world re-reads these same columns and
     // folds the adaptive updates into the row write it already does. A missing row falls through
     // with harmless defaults so step_world runs its orphan-slot reconcile and reports the error.
-    let (dt, substeps, max_catchup, adaptive) = match ctx.db.b3_world().world_key().find(world_key) {
+    let (dt, substeps, max_catchup, adaptive) = match ctx.db.b3_world().world_key().find(world_key)
+    {
         None => (1.0 / 60.0, 4, 4, false),
         Some(row) => {
             // create_world validates, but a hand-edited row bypasses it — Err cleanly instead of
@@ -1337,7 +1346,10 @@ fn shape_bits(s: sys::b3ShapeId) -> u64 {
 // `context`. Returning true keeps the query collecting every overlap rather than stopping at the
 // first. The push is caught: a panic unwinding across this C frame would be UB, so swallow it
 // (the query then just yields fewer keys) — same guard the box3d wrapper's own callbacks use.
-unsafe extern "C" fn overlap_collect(shape_id: sys::b3ShapeId, context: *mut core::ffi::c_void) -> bool {
+unsafe extern "C" fn overlap_collect(
+    shape_id: sys::b3ShapeId,
+    context: *mut core::ffi::c_void,
+) -> bool {
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let out = unsafe { &mut *context.cast::<Vec<sys::b3ShapeId>>() };
         out.push(shape_id);
