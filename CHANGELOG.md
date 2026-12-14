@@ -5,6 +5,17 @@ they build on (see README maintenance policy).
 
 ## [Unreleased]
 
+### Native box3d-sys
+
+- `box3d-sys` also builds for 64-bit native targets (Linux, Windows, macOS), so game clients
+  can run the exact C the server runs: the crates.io `box3d-sys` generates bindings the `box3d`
+  wrapper does not compile against with libclang >= 20 (enums come out `u32`). Native builds use
+  the platform libc and native SIMD (SSE2/NEON); the wasm shims and allocator stay wasm-only.
+  Consumers patch it the same way: `[patch.crates-io] box3d-sys = { git = ..., tag = ... }`.
+- The checked-in bindings serve both flavors: regenerated without layout tests, the output is
+  identical for wasm32 and x86_64.
+- Upstream C warnings are no longer echoed into consumer builds.
+
 ### SpacetimeDB 2.18, box3d wrapper 0.3.1
 
 - **BREAKING — SpacetimeDB 2.6 → 2.18** in the crate and every example. SpacetimeDB 2.18
