@@ -5,6 +5,23 @@ they build on (see README maintenance policy).
 
 ## [Unreleased]
 
+### box3d-checked: capsules and joints from body ids
+
+- New crate `box3d-checked` (wasm and 64-bit native, no SpacetimeDB dependency):
+  `create_capsule`, `create_spherical_joint` and `create_revolute_joint` take `BodyId`s and
+  checked definitions (`CapsuleDef`, `SphericalJointDef` with cone and twist limits and a
+  spring, `RevoluteJointDef` with an angle limit and a spring). The `box3d` 0.3.1 wrapper
+  creates these only from `&Body` handles, and box3d's own argument checks are debug asserts
+  this build compiles out.
+- Refusals are `Rejected` values, never panics: non-finite or out-of-range values, dead bodies,
+  a joint between a body and itself, between worlds or without a dynamic body, a capsule whose
+  mass box3d could not simulate, and a world that is mid-step.
+- Ranges follow what box3d enforces, not what its headers say: a cone limit is at most π/2
+  (wider is silently clamped at creation), twist and hinge limits are within ±0.99π.
+- `examples/test-module` gains `checked_selftest` and `scripts/test-c-mem.fish` runs it. The
+  script now works from any directory and takes `B3_SPACETIME_ARGS` (for example
+  `-s http://127.0.0.1:3917 --anonymous`) to target a throwaway server.
+
 ### Native box3d-sys
 
 - `box3d-sys` also builds for 64-bit native targets (Linux, Windows, macOS), so game clients
