@@ -4,9 +4,11 @@ use std::{
     mem,
 };
 
-use box3d::{BodyDef, BodyId, Quat, Vec3};
+use box3d::{BodyDef, BodyId, JointId, Quat, ShapeId, Vec3};
 use box3d_sys as sys;
 use spacetimedb::Table;
+
+use crate::{CapsuleDef, RevoluteJointDef, SphericalJointDef};
 
 /// Durable per-world stamp: the authority the in-memory world is validated against. Also stores
 /// the world's construction definition — rebuilds read it here.
@@ -597,6 +599,55 @@ impl WorldCtx<'_> {
     /// self-wakes; only a mutation (spawn, impulse, wake) can move it again.
     pub fn awake_count(&self) -> u32 {
         unsafe { sys::b3World_GetAwakeBodyCount(world_raw(self.world)) }.max(0) as u32
+    }
+
+    /// Attach a checked capsule to the body for `key`. Err on unknown key, or when the capsule
+    /// would give the body a mass box3d cannot simulate.
+    ///
+    /// Like every shape it is construction, not mirrored state: re-apply it in `rebuild`.
+    pub fn capsule(&mut self, key: u64, def: &CapsuleDef) -> Result<ShapeId, String> {
+        crate::create_capsule(self.keyed(key)?, def)
+            .map_err(|e| format!("box3d-stdb: capsule on body {key} rejected: {e}"))
+    }
+
+    /// Join the bodies for `key_a` and `key_b` with a spherical (ball-and-socket) joint.
+    ///
+    /// The definition's frames are in each body's local space, so the same definition is valid
+    /// at whatever pose the mirror restores — that is what lets `rebuild` replay a joint from
+    /// your tables after the bodies it connects have moved. The joint is construction, not
+    /// mirrored state: persist its definition yourself and re-create it in `rebuild`, after both
+    /// bodies are spawned.
+    ///
+    /// The joint lives until either body is destroyed. The returned id is valid for this cached
+    /// world only (a rebuild issues new ids), so never store it in a table.
+    ///
+    /// Err on an unknown key, or when the pair cannot be joined: a body with itself, or two
+    /// bodies of which neither is dynamic.
+    pub fn spherical_joint(
+        &mut self,
+        key_a: u64,
+        key_b: u64,
+        def: &SphericalJointDef,
+    ) -> Result<JointId, String> {
+        crate::create_spherical_joint(self.keyed(key_a)?, self.keyed(key_b)?, def)
+            .map_err(|e| format!("box3d-stdb: spherical joint {key_a}-{key_b} rejected: {e}"))
+    }
+
+    /// Join the bodies for `key_a` and `key_b` with a revolute (hinge) joint about the frames'
+    /// z-axis. Lifetime, rebuild and error rules are those of [`WorldCtx::spherical_joint`].
+    pub fn revolute_joint(
+        &mut self,
+        key_a: u64,
+        key_b: u64,
+        def: &RevoluteJointDef,
+    ) -> Result<JointId, String> {
+        crate::create_revolute_joint(self.keyed(key_a)?, self.keyed(key_b)?, def)
+            .map_err(|e| format!("box3d-stdb: revolute joint {key_a}-{key_b} rejected: {e}"))
+    }
+
+    fn keyed(&self, key: u64) -> Result<BodyId, String> {
+        self.body_id(key)
+            .ok_or_else(|| format!("box3d-stdb: unknown body key {key}"))
     }
 }
 

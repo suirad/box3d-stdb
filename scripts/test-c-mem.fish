@@ -1,10 +1,13 @@
 #!/usr/bin/env fish
 
-set DB box3d-memtest
 # Extra arguments for every spacetime command. Empty runs against the default server; to use a
 # throwaway `spacetime start --in-memory --listen-addr 127.0.0.1:3917` instead:
 #   B3_SPACETIME_ARGS="-s http://127.0.0.1:3917 --anonymous" scripts/test-c-mem.fish
+# An anonymous run cannot reset a database an earlier anonymous run created, so give each a
+# new name with B3_DB.
 set st_args (string split -n ' ' -- "$B3_SPACETIME_ARGS")
+set DB box3d-memtest
+set -q B3_DB; and set DB $B3_DB
 
 # Runs from any directory: module paths below are relative to the repo root.
 cd (status dirname)/..
@@ -79,6 +82,46 @@ end
 probe after-checked
 assert_eq "bytes after checked_selftest" (get_bytes after-checked) $b0
 assert_eq "worlds after checked_selftest" (get_worlds after-checked) $w0
+
+# The keyed capsule and joint tier on WorldCtx: live ids on success, Err on a bad key or pair.
+if spacetime call $st_args $DB keyed_selftest 500
+    echo "PASS: keyed_selftest"
+    set -g pass (math $pass + 1)
+else
+    echo "FAIL: keyed_selftest"
+    set -g fail (math $fail + 1)
+end
+probe after-keyed
+assert_eq "bytes after keyed_selftest" (get_bytes after-keyed) $b0
+assert_eq "worlds after keyed_selftest" (get_worlds after-keyed) $w0
+
+# A ragdoll from game-owned bone and joint tables. It hangs from a hook with no ground under
+# it, so "every bone within reach of the hook" holds only while every joint does.
+function ragdoll_cell
+    spacetime sql $st_args $DB "select $argv[1] from ragdoll_probe where label = '$argv[2]'" \
+        | awk 'NR==3 {gsub(/[ |]/, ""); print}'
+end
+spacetime call $st_args $DB make_world 400
+spacetime call $st_args $DB spawn_ragdoll 400 4000 0 0 10
+spacetime call $st_args $DB step_ragdolls 400 120
+spacetime call $st_args $DB probe_ragdoll 400 '"hung"'
+assert_eq "ragdoll bones mirrored" (ragdoll_cell bones hung) 11
+assert_eq "ragdoll hangs by its joints" (ragdoll_cell hanging hung) true
+
+# Shove a shin so the ragdoll is swinging, away from its spawn pose, then make the cached world
+# stale. The rebuild must replay bones and joints from the tables onto the mirrored poses.
+spacetime call $st_args $DB shove 400 4009 5
+spacetime call $st_args $DB step_ragdolls 400 20
+spacetime call $st_args $DB force_rebuild 400
+spacetime call $st_args $DB step_ragdolls 400 240
+spacetime call $st_args $DB probe_ragdoll 400 '"rebuilt"'
+assert_eq "ragdoll bones after rebuild" (ragdoll_cell bones rebuilt) 11
+assert_eq "ragdoll still jointed after rebuild" (ragdoll_cell hanging rebuilt) true
+
+spacetime call $st_args $DB remove_ragdolls 400
+probe after-ragdoll
+assert_eq "bytes after ragdoll (capsules and joints freed)" (get_bytes after-ragdoll) $b0
+assert_eq "worlds after ragdoll" (get_worlds after-ragdoll) $w0
 
 # the row must exist first: fail_rebuild's rebuild-Err path only runs on a cold rebuild
 spacetime call $st_args $DB make_world 101

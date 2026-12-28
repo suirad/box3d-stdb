@@ -112,6 +112,30 @@
 //! densities, and joints are yours to persist in your own tables and re-apply in `rebuild` —
 //! exactly like spawns.
 //!
+//! # Ragdolls and other jointed bodies
+//!
+//! [`WorldCtx::capsule`], [`WorldCtx::spherical_joint`] and [`WorldCtx::revolute_joint`] take
+//! body keys and the checked definitions described below. Joint frames are
+//! local to each body, so a joint replayed in `rebuild` fits whatever pose the mirror restored:
+//!
+//! ```ignore
+//! use box3d_stdb::{CapsuleDef, RevoluteJointDef};
+//!
+//! // rebuild: every bone first, then the joints between them, both in a stable key order
+//! for bone in bones {
+//!     w.spawn(bone.key, BodyDef::dynamic_at(bone.spawn_position()))?;
+//!     w.capsule(bone.key, &CapsuleDef::new(bone.end_a(), bone.end_b(), bone.radius, shape)?)?;
+//! }
+//! for joint in joints {
+//!     let def = RevoluteJointDef::new(joint.frame_on_parent(), joint.frame_on_child())?
+//!         .angle_limit(joint.lower, joint.upper)?;
+//!     w.revolute_joint(joint.parent, joint.child, &def)?;
+//! }
+//! ```
+//!
+//! A ragdoll republished mid-fall resumes with every bone's pose and velocity intact. The
+//! README's *Jointed bodies* section has the rules, and `examples/test-module` a whole ragdoll.
+//!
 //! # Tables this crate adds to your module
 //!
 //! Two, both **private by default**:

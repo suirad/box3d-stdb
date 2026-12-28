@@ -670,3 +670,424 @@ pub fn bench(ctx: &ReducerContext, n: u32, steps: u32) {
         awake_bodies: world.awake_body_count(),
     });
 }
+
+// ---- Ragdoll: game-owned bone and joint tables, replayed through the keyed joint tier ----
+//
+// The glue mirrors where each bone *is*. What a bone and a joint *are* is the game's to store,
+// here in two tables, and `build_ragdolls` turns the rows back into capsules and joints: once
+// when a ragdoll is spawned, and again whenever the world is rebuilt.
+
+/// One bone: a body with a capsule along its local z-axis.
+#[spacetimedb::table(accessor = ragdoll_bone)]
+pub struct RagdollBone {
+    #[primary_key]
+    pub body_key: u64,
+    #[index(btree)]
+    pub world_key: u64,
+    /// Where the bone is spawned. The mirror row takes over from the first step.
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub half_length: f32,
+    pub radius: f32,
+    /// The hook a ragdoll hangs from: a static body without a shape.
+    pub fixed: bool,
+}
+
+/// The joint that ties a bone to its parent. One per child keeps a ragdoll a tree.
+#[spacetimedb::table(accessor = ragdoll_joint)]
+pub struct RagdollJoint {
+    #[primary_key]
+    pub child_key: u64,
+    #[index(btree)]
+    pub world_key: u64,
+    pub parent_key: u64,
+    /// The joint's position in the parent's local space, then in the child's. Local positions
+    /// stay right however the bones have moved since, which a rebuild relies on.
+    pub px: f32,
+    pub py: f32,
+    pub pz: f32,
+    pub cx: f32,
+    pub cy: f32,
+    pub cz: f32,
+    /// A hinge (elbow, knee) limited to `lower..=upper`, or a ball joint (neck, shoulder, hip)
+    /// whose cone half-angle is `upper`.
+    pub hinge: bool,
+    pub lower: f32,
+    pub upper: f32,
+}
+
+#[spacetimedb::table(accessor = ragdoll_probe, public)]
+pub struct RagdollProbe {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    pub label: String,
+    pub bones: u32,
+    /// Every bone is still within reach of the hook, which only the joints can explain: there
+    /// is no ground, so a bone that came loose falls without end.
+    pub hanging: bool,
+}
+
+/// Bones of one ragdoll, hook included; a ragdoll's keys are `base_key..base_key + RAGDOLL_BONES`.
+const RAGDOLL_BONES: u64 = 11;
+/// Farthest a bone's centre can be from the hook while the joints hold, with slack for stretch.
+const RAGDOLL_REACH: f32 = 3.0;
+
+/// Parent bone, centre (x, z) relative to the hook, half length, radius, hinge, lower, upper.
+type BoneSpec = (u64, f32, f32, f32, f32, bool, f32, f32);
+
+/// Bone 0 is the hook; the bones below hang straight down from it.
+const SKELETON: [BoneSpec; 10] = [
+    (0, 0.0, -0.25, 0.05, 0.12, false, 0.0, 1.2), // 1 head, from the hook
+    (1, 0.0, -0.85, 0.30, 0.18, false, 0.0, 0.5), // 2 torso, by the neck
+    (2, -0.3, -0.75, 0.15, 0.06, false, 0.0, 1.5), // 3 left upper arm, by the shoulder
+    (2, 0.3, -0.75, 0.15, 0.06, false, 0.0, 1.5), // 4 right upper arm
+    (3, -0.3, -1.20, 0.15, 0.05, true, 0.0, 2.4), // 5 left forearm, by the elbow
+    (4, 0.3, -1.20, 0.15, 0.05, true, 0.0, 2.4),  // 6 right forearm
+    (2, -0.1, -1.60, 0.20, 0.08, false, 0.0, 1.2), // 7 left thigh, by the hip
+    (2, 0.1, -1.60, 0.20, 0.08, false, 0.0, 1.2), // 8 right thigh
+    (7, -0.1, -2.15, 0.20, 0.07, true, -2.4, 0.0), // 9 left shin, by the knee
+    (8, 0.1, -2.15, 0.20, 0.07, true, -2.4, 0.0), // 10 right shin
+];
+
+/// Build the world's ragdolls from their rows: every bone, then every joint. `only` limits it
+/// to the ragdoll with that base key.
+fn build_ragdolls(
+    ctx: &ReducerContext,
+    w: &mut box3d_stdb::WorldCtx<'_>,
+    world_key: u64,
+    only: Option<u64>,
+) -> Result<(), String> {
+    use box3d::{Filter, Transform};
+    use box3d_stdb::{CapsuleDef, RevoluteJointDef, SphericalJointDef};
+
+    let wanted = |key: u64| only.is_none_or(|base| (base..base + RAGDOLL_BONES).contains(&key));
+    // A hinge turns about its frames' z-axis. This rotation points that axis along the bone's
+    // x, so elbows and knees bend across the limb instead of twisting along it.
+    let hinge_axis = Quat::new(Vec3::new(0.0, 0.70710677, 0.0), 0.70710677);
+
+    // Sorted: the solver is sensitive to creation order, and a rebuild must repeat it exactly.
+    let mut bones: Vec<_> = ctx
+        .db
+        .ragdoll_bone()
+        .world_key()
+        .filter(world_key)
+        .filter(|b| wanted(b.body_key))
+        .collect();
+    bones.sort_by_key(|b| b.body_key);
+    for bone in &bones {
+        let at = Vec3::new(bone.x, bone.y, bone.z);
+        if bone.fixed {
+            w.spawn(bone.body_key, BodyDef::static_at(at))?;
+            continue;
+        }
+        w.spawn(bone.body_key, BodyDef::dynamic_at(at))?;
+        let capsule = CapsuleDef::new(
+            Vec3::new(0.0, 0.0, -bone.half_length),
+            Vec3::new(0.0, 0.0, bone.half_length),
+            bone.radius,
+            ShapeDef {
+                density: 1.0,
+                // One negative group for every bone: a ragdoll never collides with itself.
+                // (Give each ragdoll its own group to let two of them collide.)
+                filter: Filter {
+                    group_index: -1,
+                    ..Filter::default()
+                },
+                ..ShapeDef::default()
+            },
+        )?;
+        w.capsule(bone.body_key, &capsule)?;
+    }
+
+    let mut joints: Vec<_> = ctx
+        .db
+        .ragdoll_joint()
+        .world_key()
+        .filter(world_key)
+        .filter(|j| wanted(j.child_key))
+        .collect();
+    joints.sort_by_key(|j| j.child_key);
+    for joint in &joints {
+        let on_parent = Vec3::new(joint.px, joint.py, joint.pz);
+        let on_child = Vec3::new(joint.cx, joint.cy, joint.cz);
+        if joint.hinge {
+            let def = RevoluteJointDef::new(
+                Transform::new(on_parent, hinge_axis),
+                Transform::new(on_child, hinge_axis),
+            )?
+            .angle_limit(joint.lower, joint.upper)?;
+            w.revolute_joint(joint.parent_key, joint.child_key, &def)?;
+        } else {
+            let def = SphericalJointDef::new(
+                Transform::new(on_parent, Quat::IDENTITY),
+                Transform::new(on_child, Quat::IDENTITY),
+            )?
+            .cone_limit(joint.upper)?
+            .twist_limit(-0.5, 0.5)?;
+            w.spherical_joint(joint.parent_key, joint.child_key, &def)?;
+        }
+    }
+    Ok(())
+}
+
+/// Store a ragdoll hanging from a hook at (x, y, z) and build it. Its bones take the keys
+/// `base_key..base_key + 11`.
+#[spacetimedb::reducer]
+pub fn spawn_ragdoll(
+    ctx: &ReducerContext,
+    world_key: u64,
+    base_key: u64,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Result<(), String> {
+    ctx.db.ragdoll_bone().insert(RagdollBone {
+        body_key: base_key,
+        world_key,
+        x,
+        y,
+        z,
+        half_length: 0.0,
+        radius: 0.0,
+        fixed: true,
+    });
+    // Centre of bone `i` relative to the hook.
+    let centre = |i: u64| match i {
+        0 => (0.0, 0.0),
+        i => (SKELETON[i as usize - 1].1, SKELETON[i as usize - 1].2),
+    };
+    for (i, &(parent, dx, dz, half_length, radius, hinge, lower, upper)) in
+        (1u64..).zip(SKELETON.iter())
+    {
+        ctx.db.ragdoll_bone().insert(RagdollBone {
+            body_key: base_key + i,
+            world_key,
+            x: x + dx,
+            y,
+            z: z + dz,
+            half_length,
+            radius,
+            fixed: false,
+        });
+        // The joint sits at the bone's upper end.
+        let top = half_length + radius;
+        let (parent_dx, parent_dz) = centre(parent);
+        ctx.db.ragdoll_joint().insert(RagdollJoint {
+            child_key: base_key + i,
+            world_key,
+            parent_key: base_key + parent,
+            px: dx - parent_dx,
+            py: 0.0,
+            pz: dz + top - parent_dz,
+            cx: 0.0,
+            cy: 0.0,
+            cz: top,
+            hinge,
+            lower,
+            upper,
+        });
+    }
+    box3d_stdb::with_world(
+        ctx,
+        world_key,
+        DT,
+        SUBSTEPS,
+        |w| build_ragdolls(ctx, w, world_key, None),
+        // On a cold world the rebuild above has just built this ragdoll from its new rows.
+        |w| match w.body_id(base_key) {
+            Some(_) => Ok(()),
+            None => build_ragdolls(ctx, w, world_key, Some(base_key)),
+        },
+    )
+    .map(|_| ())
+}
+
+#[spacetimedb::reducer]
+pub fn step_ragdolls(ctx: &ReducerContext, world_key: u64, steps: u32) -> Result<(), String> {
+    for _ in 0..steps {
+        box3d_stdb::with_world(
+            ctx,
+            world_key,
+            DT,
+            SUBSTEPS,
+            |w| build_ragdolls(ctx, w, world_key, None),
+            |_| Ok(()),
+        )?;
+    }
+    Ok(())
+}
+
+/// Set a bone moving sideways at `speed`, so the ragdoll swings away from its spawn pose.
+#[spacetimedb::reducer]
+pub fn shove(
+    ctx: &ReducerContext,
+    world_key: u64,
+    body_key: u64,
+    speed: f32,
+) -> Result<(), String> {
+    box3d_stdb::with_world(
+        ctx,
+        world_key,
+        DT,
+        SUBSTEPS,
+        |w| build_ragdolls(ctx, w, world_key, None),
+        |w| {
+            let impulse = w.mass(body_key)? * speed;
+            w.apply_impulse_to_center(body_key, Vec3::new(impulse, 0.0, 0.0))
+        },
+    )
+    .map(|_| ())
+}
+
+/// Make the cached world stale, as a restart or a move to another machine would: the next step
+/// drops it and rebuilds from the tables. (A hand-bumped generation is the supported way to
+/// force that.)
+#[spacetimedb::reducer]
+pub fn force_rebuild(ctx: &ReducerContext, world_key: u64) -> Result<(), String> {
+    use box3d_stdb::b3_world;
+    let mut row = ctx
+        .db
+        .b3_world()
+        .world_key()
+        .find(world_key)
+        .ok_or("no such world")?;
+    row.generation += 1000;
+    ctx.db.b3_world().world_key().update(row);
+    Ok(())
+}
+
+#[spacetimedb::reducer]
+pub fn probe_ragdoll(ctx: &ReducerContext, world_key: u64, label: String) {
+    let bones: Vec<_> = ctx
+        .db
+        .ragdoll_bone()
+        .world_key()
+        .filter(world_key)
+        .collect();
+    let hanging = bones.iter().all(|bone| {
+        let Some(hook) = bones
+            .iter()
+            .find(|h| h.fixed && (h.body_key..h.body_key + RAGDOLL_BONES).contains(&bone.body_key))
+        else {
+            return false;
+        };
+        ctx.db
+            .b3_body()
+            .body_key()
+            .find(bone.body_key)
+            .is_some_and(|row| {
+                let (dx, dy, dz) = (row.px - hook.x, row.py - hook.y, row.pz - hook.z);
+                (dx * dx + dy * dy + dz * dz).sqrt() <= RAGDOLL_REACH
+            })
+    });
+    ctx.db.ragdoll_probe().insert(RagdollProbe {
+        id: 0,
+        label,
+        bones: ctx.db.b3_body().world_key().filter(world_key).count() as u32,
+        hanging,
+    });
+}
+
+/// Delete a world's ragdoll rows and the world.
+#[spacetimedb::reducer]
+pub fn remove_ragdolls(ctx: &ReducerContext, world_key: u64) -> Result<(), String> {
+    let bones: Vec<u64> = ctx
+        .db
+        .ragdoll_bone()
+        .world_key()
+        .filter(world_key)
+        .map(|b| b.body_key)
+        .collect();
+    for key in bones {
+        ctx.db.ragdoll_bone().body_key().delete(key);
+        ctx.db.ragdoll_joint().child_key().delete(key);
+    }
+    box3d_stdb::destroy_world(ctx, world_key)
+}
+
+/// The keyed capsule and joint tier on `WorldCtx`: successes return live ids, and an unknown
+/// key or a pair that cannot be joined is an `Err`, without poisoning the world. `Err` names
+/// the first expectation that failed.
+#[spacetimedb::reducer]
+pub fn keyed_selftest(ctx: &ReducerContext, world_key: u64) -> Result<(), String> {
+    use box3d::Transform;
+    use box3d_stdb::{CapsuleDef, RevoluteJointDef, SphericalJointDef};
+
+    box3d_stdb::create_world(
+        ctx,
+        world_key,
+        &box3d_stdb::WorldDef {
+            persistence: box3d_stdb::Persistence::Ephemeral,
+            ..Default::default()
+        },
+    )?;
+    let checks = box3d_stdb::with_world(
+        ctx,
+        world_key,
+        DT,
+        SUBSTEPS,
+        |_| Ok(()),
+        |w| {
+            let (a, b, fixed, fixed2, unknown) = (1, 2, 3, 4, 99);
+            w.spawn(a, BodyDef::dynamic_at(Vec3::ZERO))?;
+            w.spawn(b, BodyDef::dynamic_at(Vec3::new(0.0, 0.0, -1.0)))?;
+            w.spawn(fixed, BodyDef::static_at(Vec3::new(0.0, 0.0, 1.0)))?;
+            w.spawn(fixed2, BodyDef::static_at(Vec3::new(5.0, 0.0, 1.0)))?;
+            let limb = CapsuleDef::new(
+                Vec3::new(0.0, 0.0, -0.4),
+                Vec3::new(0.0, 0.0, 0.4),
+                0.1,
+                ShapeDef {
+                    density: 1.0,
+                    ..ShapeDef::default()
+                },
+            )?;
+            let frame = |z: f32| Transform::new(Vec3::new(0.0, 0.0, z), Quat::IDENTITY);
+            let ball = SphericalJointDef::new(frame(-0.5), frame(0.5))?.cone_limit(1.0)?;
+            let hinge = RevoluteJointDef::new(frame(-0.5), frame(0.5))?.angle_limit(-1.0, 1.0)?;
+            let names =
+                |e: &String, needle: &str| e.starts_with("box3d-stdb: ") && e.contains(needle);
+            Ok([
+                ("capsule", w.capsule(a, &limb).is_ok_and(|s| s.is_valid())),
+                ("capsule gives mass", w.mass(a)? > 0.0),
+                (
+                    "capsule on an unknown key",
+                    w.capsule(unknown, &limb)
+                        .is_err_and(|e| names(&e, "unknown body key 99")),
+                ),
+                (
+                    "ball joint",
+                    w.spherical_joint(fixed, a, &ball)
+                        .is_ok_and(|j| j.is_valid()),
+                ),
+                (
+                    "hinge",
+                    w.revolute_joint(a, b, &hinge).is_ok_and(|j| j.is_valid()),
+                ),
+                (
+                    "joint to an unknown key",
+                    w.revolute_joint(a, unknown, &hinge)
+                        .is_err_and(|e| names(&e, "unknown body key 99")),
+                ),
+                (
+                    "joint to itself",
+                    w.spherical_joint(a, a, &ball)
+                        .is_err_and(|e| names(&e, "spherical joint 1-1 rejected")),
+                ),
+                (
+                    "joint without a dynamic body",
+                    w.revolute_joint(fixed, fixed2, &hinge)
+                        .is_err_and(|e| names(&e, "revolute joint 3-4 rejected")),
+                ),
+            ])
+        },
+    )?
+    .value;
+    box3d_stdb::destroy_world(ctx, world_key)?;
+    match checks.iter().find(|(_, ok)| !ok) {
+        Some((what, _)) => Err(format!("keyed_selftest: {what}")),
+        None => Ok(()),
+    }
+}

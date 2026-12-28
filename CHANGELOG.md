@@ -5,6 +5,19 @@ they build on (see README maintenance policy).
 
 ## [Unreleased]
 
+### Keyed capsules and joints on `WorldCtx`
+
+- `WorldCtx::capsule(key, &CapsuleDef)`, `spherical_joint(key_a, key_b, &SphericalJointDef)` and
+  `revolute_joint(key_a, key_b, &RevoluteJointDef)`: consumer keys in, the checked definitions
+  below, `Err` on an unknown key or a refused pair. A server game can now joint two glue-spawned bodies, or give one a capsule,
+  without `unsafe`.
+- README: *Jointed bodies and ragdolls* documents the rebuild contract for joints (definitions
+  in your tables, bodies before joints in a stable order, local frames, ids never stored).
+- `examples/test-module`: a ragdoll from `ragdoll_bone` and `ragdoll_joint` tables, replayed by
+  one `build_ragdolls` in both closures. `scripts/test-c-mem.fish` checks that it hangs by its
+  joints, that a swinging ragdoll is still jointed after a forced rebuild, and that removing it
+  returns the C heap to baseline. `keyed_selftest` covers the tier's error paths.
+
 ### Checked capsules and joints from body ids, on wasm and native
 
 - `box3d-stdb` gains `create_capsule`, `create_spherical_joint` and `create_revolute_joint`,
