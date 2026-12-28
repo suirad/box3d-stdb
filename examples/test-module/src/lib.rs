@@ -151,6 +151,134 @@ pub fn drop_sphere(ctx: &ReducerContext, steps: u32) {
     });
 }
 
+/// Runs the checked constructors inside the module: a jointed capsule arm that must hold together while it
+/// swings, then the refusals, which must come back as errors (a panic here would trap the
+/// module). `Err` names the first expectation that failed. The world is dropped at the end, so
+/// the C heap must return to where it started.
+#[spacetimedb::reducer]
+pub fn checked_selftest(_ctx: &ReducerContext) -> Result<(), String> {
+    use box3d::{BodyId, Transform};
+    use box3d_stdb::{
+        create_capsule, create_revolute_joint, create_spherical_joint, CapsuleDef, Rejected,
+        RevoluteJointDef, SphericalJointDef,
+    };
+
+    fn expect(what: &str, ok: bool) -> Result<(), String> {
+        if ok {
+            Ok(())
+        } else {
+            Err(format!("checked_selftest: {what}"))
+        }
+    }
+    let rejected = |e: Rejected| format!("checked_selftest: unexpected rejection: {e}");
+    let at = |x: f32| Transform::new(Vec3::new(x, 0.0, 0.0), Quat::IDENTITY);
+    let dense = ShapeDef {
+        density: 1.0,
+        ..ShapeDef::default()
+    };
+
+    let world = World::new(Vec3::new(0.0, 0.0, -10.0));
+    let shoulder = world.spawn_body(BodyDef::static_at(Vec3::new(0.0, 0.0, 3.0)));
+    let upper = world.spawn_body(BodyDef::dynamic_at(Vec3::new(0.5, 0.0, 3.0)));
+    let lower = world.spawn_body(BodyDef::dynamic_at(Vec3::new(1.5, 0.0, 3.0)));
+    let limb = CapsuleDef::new(
+        Vec3::new(-0.4, 0.0, 0.0),
+        Vec3::new(0.4, 0.0, 0.0),
+        0.1,
+        dense,
+    )
+    .map_err(rejected)?;
+    let ball = SphericalJointDef::new(at(0.0), at(-0.5))
+        .and_then(|d| d.cone_limit(1.5))
+        .and_then(|d| d.twist_limit(-0.5, 0.5))
+        .map_err(rejected)?;
+    let hinge = RevoluteJointDef::new(at(0.5), at(-0.5))
+        .and_then(|d| d.angle_limit(-0.5, 0.5))
+        .and_then(|d| d.spring(2.0, 0.5))
+        .map_err(rejected)?;
+
+    let shape = create_capsule(upper, &limb).map_err(rejected)?;
+    create_capsule(lower, &limb).map_err(rejected)?;
+    let shoulder_joint = create_spherical_joint(shoulder, upper, &ball).map_err(rejected)?;
+    let elbow = create_revolute_joint(upper, lower, &hinge).map_err(rejected)?;
+    expect(
+        "created ids are valid",
+        shape.is_valid() && shoulder_joint.is_valid() && elbow.is_valid(),
+    )?;
+    expect("capsule gives mass", upper.mass() > 0.0)?;
+
+    for _ in 0..120 {
+        world.step(DT, SUBSTEPS);
+    }
+    let (Some(u), Some(l)) = (upper.transform(), lower.transform()) else {
+        return Err("checked_selftest: bodies vanished".into());
+    };
+    let (dx, dy, dz) = (l.p.x - u.p.x, l.p.y - u.p.y, l.p.z - u.p.z);
+    let apart = (dx * dx + dy * dy + dz * dz).sqrt();
+    expect("arm swung down", l.p.z.is_finite() && l.p.z < 2.5)?;
+    // The elbow keeps the two origins a limb apart; its limit lets that shrink only slightly.
+    expect("elbow holds", (0.9..=1.05).contains(&apart))?;
+
+    let nan = CapsuleDef::new(Vec3::ZERO, Vec3::new(0.0, 1.0, 0.0), f32::NAN, dense);
+    expect(
+        "NaN radius",
+        nan.err() == Some(Rejected::NotFinite("radius")),
+    )?;
+    expect(
+        "zero rotation",
+        SphericalJointDef::new(
+            Transform::new(Vec3::ZERO, Quat::new(Vec3::ZERO, 0.0)),
+            at(0.0),
+        )
+        .err()
+            == Some(Rejected::OutOfRange("frame_a.q")),
+    )?;
+    let gone = world.spawn_body(BodyDef::dynamic_at(Vec3::ZERO));
+    gone.destroy();
+    for dead in [gone, BodyId::from_bits(0), BodyId::from_bits(u64::MAX)] {
+        expect(
+            "capsule on a dead body",
+            create_capsule(dead, &limb).err() == Some(Rejected::DeadBody),
+        )?;
+        expect(
+            "joint to a dead body",
+            create_spherical_joint(dead, upper, &ball).err() == Some(Rejected::DeadBody)
+                && create_revolute_joint(upper, dead, &hinge).err() == Some(Rejected::DeadBody),
+        )?;
+    }
+    expect(
+        "joint to itself",
+        create_revolute_joint(upper, upper, &hinge).err() == Some(Rejected::SameBody),
+    )?;
+    let fixed = world.spawn_body(BodyDef::static_at(Vec3::ZERO));
+    expect(
+        "joint without a dynamic body",
+        create_spherical_joint(shoulder, fixed, &ball).err() == Some(Rejected::NoDynamicBody),
+    )?;
+    let too_heavy = CapsuleDef::new(
+        Vec3::ZERO,
+        Vec3::new(0.0, 1.0, 0.0),
+        0.5,
+        ShapeDef {
+            density: f32::MAX,
+            ..ShapeDef::default()
+        },
+    )
+    .map_err(rejected)?;
+    let mass = upper.mass();
+    expect(
+        "capsule that breaks the mass",
+        create_capsule(upper, &too_heavy).err() == Some(Rejected::MassOutOfRange)
+            && upper.mass() == mass,
+    )?;
+
+    world.step(DT, SUBSTEPS);
+    expect(
+        "world still finite after the refusals",
+        upper.transform().is_some_and(|t| t.p.z.is_finite()),
+    )
+}
+
 #[spacetimedb::reducer]
 pub fn mirror_spawn(
     ctx: &ReducerContext,

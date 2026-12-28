@@ -1,17 +1,24 @@
 #!/usr/bin/env fish
 
 set DB box3d-memtest
+# Extra arguments for every spacetime command. Empty runs against the default server; to use a
+# throwaway `spacetime start --in-memory --listen-addr 127.0.0.1:3917` instead:
+#   B3_SPACETIME_ARGS="-s http://127.0.0.1:3917 --anonymous" scripts/test-c-mem.fish
+set st_args (string split -n ' ' -- "$B3_SPACETIME_ARGS")
 
-spacetime publish -p examples/test-module $DB --delete-data=always --yes
+# Runs from any directory: module paths below are relative to the repo root.
+cd (status dirname)/..
+
+spacetime publish $st_args -p examples/test-module $DB --delete-data=always --yes
 or begin; echo "FAIL: publish failed"; exit 1; end
 
 # awk NR==3 assumes ASCII-table header+sep+data; adjust if CLI output format changes
 function _sql_val
-    spacetime sql $DB $argv[1] | awk 'NR==3 {match($0, /[0-9]+/, a); print a[0]}'
+    spacetime sql $st_args $DB $argv[1] | awk 'NR==3 {match($0, /[0-9]+/, a); print a[0]}'
 end
 
 function probe
-    spacetime call $DB probe_mem "\"$argv[1]\""
+    spacetime call $st_args $DB probe_mem "\"$argv[1]\""
 end
 
 function get_bytes
@@ -41,8 +48,8 @@ set w0 (get_worlds baseline)
 
 # make_world is row-only (no C allocation) — byte/world baselines are unaffected;
 # the C world is built lazily by the first step.
-spacetime call $DB make_world 100
-spacetime call $DB step_world 100
+spacetime call $st_args $DB make_world 100
+spacetime call $st_args $DB step_world 100
 probe after-create
 set b1 (get_bytes after-create)
 set w1 (get_worlds after-create)
@@ -55,34 +62,47 @@ else
     set -g fail (math $fail + 1)
 end
 
-spacetime call $DB remove_world 100
+spacetime call $st_args $DB remove_world 100
 probe after-destroy
 assert_eq "bytes after destroy" (get_bytes after-destroy) $b0
 assert_eq "worlds after destroy" (get_worlds after-destroy) $w0
 
+# The checked constructors inside the module: their self-test (a jointed capsule arm, then every refusal)
+# must pass, and must free everything it created.
+if spacetime call $st_args $DB checked_selftest
+    echo "PASS: checked_selftest"
+    set -g pass (math $pass + 1)
+else
+    echo "FAIL: checked_selftest"
+    set -g fail (math $fail + 1)
+end
+probe after-checked
+assert_eq "bytes after checked_selftest" (get_bytes after-checked) $b0
+assert_eq "worlds after checked_selftest" (get_worlds after-checked) $w0
+
 # the row must exist first: fail_rebuild's rebuild-Err path only runs on a cold rebuild
-spacetime call $DB make_world 101
+spacetime call $st_args $DB make_world 101
 # reducer failure is expected; don't abort
-spacetime call $DB fail_rebuild 101; or true
+spacetime call $st_args $DB fail_rebuild 101; or true
 probe after-failed-rebuild
 assert_eq "bytes after failed rebuild" (get_bytes after-failed-rebuild) $b0
 assert_eq "worlds after failed rebuild" (get_worlds after-failed-rebuild) $w0
 
-spacetime call $DB make_world 200
-spacetime call $DB step_world 200
+spacetime call $st_args $DB make_world 200
+spacetime call $st_args $DB step_world 200
 probe before-poison
 set B1 (get_bytes before-poison)
 set W1 (get_worlds before-poison)
 
-spacetime call $DB poison_world 200
+spacetime call $st_args $DB poison_world 200
 probe after-poison
 assert_eq "bytes after poison (world still resident)" (get_bytes after-poison) $B1
 
-spacetime call $DB step_world 200
+spacetime call $st_args $DB step_world 200
 probe after-repoison-rebuild
 assert_eq "worlds after repoison rebuild (old leaked + new)" (get_worlds after-repoison-rebuild) (math $W1 + 1)
 
-spacetime call $DB remove_world 200
+spacetime call $st_args $DB remove_world 200
 probe final
 set bf (get_bytes final)
 set wf (get_worlds final)
@@ -95,8 +115,8 @@ echo "leaked bytes vs baseline: "(math $bf - $b0)" (deliberate bounded leak — 
 probe before-orphan
 set wo (get_worlds before-orphan)
 set bo (get_bytes before-orphan)
-spacetime call $DB make_and_fail 300; or true
-spacetime call $DB step_world 300; or true
+spacetime call $st_args $DB make_and_fail 300; or true
+spacetime call $st_args $DB step_world 300; or true
 probe after-orphan
 # +1 proves the forget: a wrongful b3DestroyWorld would return the count to baseline
 assert_eq "worlds after orphan reconcile (forgotten, not destroyed)" (get_worlds after-orphan) (math $wo + 1)

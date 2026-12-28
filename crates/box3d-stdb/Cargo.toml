@@ -5,7 +5,7 @@ version = "0.3.1"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/suirad/box3d-stdb"
-description = "SpacetimeDB integration for box3d: re-exports the box3d wrapper API"
+description = "SpacetimeDB integration for box3d, plus checked capsule and joint constructors for any target"
 
 [lib]
 # cdylib is the link gate — building this must produce a fully-linked .wasm.
@@ -17,10 +17,14 @@ simd = ["box3d-sys/simd"]
 public-mirror = []
 
 [dependencies]
-spacetimedb = "2.18"
 box3d = "0.3.1"
 # Deliberately direct (wrapper already pulls sys): feature forwarding requires
-# it, and the glue layer needs raw FFI (step events, internal APIs).
+# it, and the glue layer and the checked constructors need raw FFI.
 box3d-sys = "0.1.16"
+
+# The persistence layer is for SpacetimeDB modules only. A native build (a game client) gets
+# the checked constructors and none of these.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+spacetimedb = "2.18"
 # The `log` facade — SpacetimeDB modules install a logger, so this reaches the module log.
 log = "0.4"

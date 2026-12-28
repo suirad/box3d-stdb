@@ -133,29 +133,57 @@
 //! Measurements, tuning, and full walkthroughs: the
 //! [repository README](https://github.com/suirad/box3d-stdb) and `examples/` (mirrored demo,
 //! ephemeral broadcast, procedure tick, and a multiplayer sandbox with a three.js web client).
+//!
+//! # Checked capsules and joints, on any target
+//!
+//! [`create_capsule`], [`create_spherical_joint`] and [`create_revolute_joint`] attach a capsule
+//! or a joint to bodies you hold only a `BodyId` for, from definitions ([`CapsuleDef`],
+//! [`SphericalJointDef`], [`RevoluteJointDef`]) that can only be built from values box3d accepts.
+//! Every refusal is a [`Rejected`] value, never a panic.
+//!
+//! These are the one part of the crate that also builds for 64-bit native targets, so a game
+//! client can run the same checks as its server module. There the crate offers nothing else and
+//! pulls in no SpacetimeDB dependency: worlds, tables and the tick macro exist on
+//! `wasm32-unknown-unknown` only.
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-compile_error!("box3d-stdb targets wasm32-unknown-unknown only (SpacetimeDB modules)");
+// The crate docs describe the SpacetimeDB layer and link to its items, which do not exist on a
+// native build.
+#![cfg_attr(
+    not(all(target_arch = "wasm32", target_os = "unknown")),
+    allow(rustdoc::broken_intra_doc_links)
+)]
 
 pub use box3d;
 
+mod constructors;
+pub use constructors::{
+    create_capsule, create_revolute_joint, create_spherical_joint, CapsuleDef, Rejected,
+    RevoluteJointDef, SphericalJointDef, MAX_CONE_ANGLE, MAX_INERTIA, MAX_LIMIT_ANGLE,
+};
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 mod world;
 // Glob is deliberate: consumer `#[view]`s need the row types and the
 // macro-generated accessor traits, whose names aren't stable API to enumerate.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 pub use world::*;
 
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 mod tick_macro;
 
 // Load-bearing for the cdylib link gate: keeps box3d-sys's #[no_mangle]
 // exports (box3d_smoke + allocator/libm symbols) in this crate's call graph.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 pub use box3d_sys::smoke;
 
 /// Route box3d's internal warnings (`b3Log`) to the module log.
 /// Call once, e.g. from the module's `init` reducer.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 pub fn install_box3d_logging() {
     unsafe { box3d_sys::b3SetLogFcn(Some(log_trampoline)) };
 }
 
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 unsafe extern "C" fn log_trampoline(message: *const core::ffi::c_char) {
     if message.is_null() {
         return;
@@ -165,6 +193,7 @@ unsafe extern "C" fn log_trampoline(message: *const core::ffi::c_char) {
 }
 
 /// Live bytes in box3d's C heap (b3Alloc minus b3Free) — leak observability.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 pub fn c_byte_count() -> i32 {
     unsafe { box3d_sys::b3GetByteCount() }
 }
