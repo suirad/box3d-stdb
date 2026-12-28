@@ -5,7 +5,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use box3d::{BodyDef, BodyId, Filter, Quat, ShapeDef, SurfaceMaterial, Transform, Vec3, World};
-use box3d_checked::{
+use box3d_stdb::{
     create_capsule, create_revolute_joint, create_spherical_joint, CapsuleDef, Rejected,
     RevoluteJointDef, SphericalJointDef, MAX_CONE_ANGLE, MAX_LIMIT_ANGLE,
 };

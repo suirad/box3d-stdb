@@ -106,18 +106,14 @@ so game code never has to touch raw ids:
 `examples/sandbox-module` drives all of these (raycast shooting, per-body impulses, a pit sensor),
 and `examples/sandbox-client` renders it in the browser.
 
-### Checked capsules and joints (`box3d-checked`)
+### Checked capsules and joints
 
 The `box3d` 0.3.1 wrapper creates capsules and spherical and revolute joints only from `&Body`
-handles, and the glue (like most id-based code) keeps a `BodyId`. `box3d-checked` creates them
+handles, and the glue (like most id-based code) keeps a `BodyId`. `box3d-stdb` creates them
 from ids, from definitions that were validated first:
 
-```toml
-box3d-checked = { git = "https://github.com/suirad/box3d-stdb", tag = "<same tag>" }
-```
-
 ```rust
-use box3d_checked::{create_capsule, create_revolute_joint, CapsuleDef, RevoluteJointDef};
+use box3d_stdb::{create_capsule, create_revolute_joint, CapsuleDef, RevoluteJointDef};
 
 let limb = CapsuleDef::new(Vec3::new(0.0, -0.4, 0.0), Vec3::new(0.0, 0.4, 0.0), 0.1, shape_def)?;
 create_capsule(upper, &limb)?;
@@ -129,10 +125,14 @@ create_revolute_joint(upper, lower, &elbow)?;
 box3d checks its arguments with debug asserts, and this build compiles them out (`NDEBUG`), so
 a NaN, a destroyed body or two bodies from different worlds would otherwise reach the solver
 unchecked. Here a definition can only be built from values box3d accepts, a create call only
-runs against live bodies, and every refusal is a `Rejected` value, never a panic. It has no
-SpacetimeDB dependency and builds for wasm and 64-bit native alike, so a server module and a
-native client can share one set of checks. The crate holds the `unsafe` for these calls; its
-rustdoc lists the accepted ranges.
+runs against live bodies, and every refusal is a `Rejected` value, never a panic. The rustdoc
+lists the accepted ranges.
+
+**On a native target** these constructors are all `box3d-stdb` offers: worlds, tables and the
+tick macro are compiled for `wasm32-unknown-unknown` only, and `spacetimedb` is a wasm-only
+dependency, so a native build pulls in `box3d` and `box3d-sys` and nothing else. A game client
+can therefore depend on the same crate, at the same tag, as its server module and run the same
+checks.
 
 ### Realtime pacing
 
@@ -277,8 +277,9 @@ genuinely doesn't need to outlive a crash — that single switch buys back the e
 | `BOX3D_FORCE_SCALAR=1` env var at build time | unset | forces the scalar path even with `simd` enabled (cargo features are additive, so scalar can't be selected by feature once the wrapper pulls our defaults) |
 | `public-mirror` cargo feature | off | makes the `b3_body` mirror table public — zero-boilerplate client subscription instead of consumer `#[view]`s |
 
-`box3d-stdb` is **wasm-only** and fails fast on a native build. `box3d-sys` and `box3d-checked`
-also build for 64-bit native targets.
+The persistence layer of `box3d-stdb` is **wasm-only**. On a 64-bit native target the crate
+builds with the checked constructors alone (see *Checked capsules and joints*), and `box3d-sys`
+builds for both.
 
 ## Examples
 
@@ -291,7 +292,7 @@ also build for 64-bit native targets.
   (`try_with_tx` + `with_world_paced`) instead of a scheduled reducer, plus a `sleep_until`
   self-pacing loop. See *Ticking from a procedure*.
 - `examples/test-module` + `scripts/test-c-mem.fish` — guard/mirror/poison probes, settle and
-  bench reducers, the `box3d-checked` self-test run inside a module, and a C-heap leak suite
+  bench reducers, the checked constructors' self-test run inside a module, and a C-heap leak suite
   (every error path frees to exact baseline; a poisoned world leaks exactly one world's
   allocations by design — torn C state is never destroyed).
 - `examples/sandbox-module` + `examples/sandbox-client` — a multiplayer physics sandbox: spawn
@@ -365,10 +366,10 @@ tables are the truth; the cache is disposable by construction.
   gameplay tier (`cast_ray_closest`/`apply_impulse`/`apply_force`/`overlap_sphere`/velocity
   getters — see *Gameplay queries & forces*), the `b3_world`/`b3_body` tables, and `StepResult`
   events. Also `install_box3d_logging()` — call once from your `init` reducer to route box3d's
-  internal warnings (`b3Log`) to the module log.
-- `crates/box3d-checked` — id-tier capsule, spherical-joint and revolute-joint constructors over
-  checked definitions (see *Checked capsules and joints*). Depends only on `box3d` and
-  `box3d-sys`.
+  internal warnings (`b3Log`) to the module log. Its `constructors` module (id-tier capsule,
+  spherical-joint and revolute-joint constructors over checked definitions, see *Checked
+  capsules and joints*) is the one part that also builds natively; everything else is behind
+  `cfg(all(target_arch = "wasm32", target_os = "unknown"))`.
 
 ## Releasing
 
@@ -397,7 +398,7 @@ substitution requires it — name/version/`links` are the contract); `crates/box
 5. `cargo build -p box3d-stdb --release` — the cdylib is the link gate: it must produce a
    fully-linked `.wasm` (its only imports are the SpacetimeDB host ABI; SIMD is the default
    path); then rebuild with `BOX3D_FORCE_SCALAR=1` to gate the scalar variant too
-6. `cargo test -p box3d-checked --target <host triple>` (for example
+6. `cargo test -p box3d-stdb --target <host triple>` (for example
    `x86_64-unknown-linux-gnu`; the workspace default target is wasm) — the native gate for the
    checked constructors, which read box3d's internals through its public getters
 7. Publish `examples/demo-module` to a local `spacetime start` and run the lifecycle

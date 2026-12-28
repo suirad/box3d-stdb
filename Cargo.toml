@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/box3d-sys", "crates/box3d-checked", "crates/box3d-stdb"]
+members = ["crates/box3d-sys", "crates/box3d-stdb"]
 resolver = "2"
 
 # In-repo builds resolve the box3d wrapper's box3d-sys dep to ours.

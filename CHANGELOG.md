@@ -5,14 +5,18 @@ they build on (see README maintenance policy).
 
 ## [Unreleased]
 
-### box3d-checked: capsules and joints from body ids
+### Checked capsules and joints from body ids, on wasm and native
 
-- New crate `box3d-checked` (wasm and 64-bit native, no SpacetimeDB dependency):
-  `create_capsule`, `create_spherical_joint` and `create_revolute_joint` take `BodyId`s and
-  checked definitions (`CapsuleDef`, `SphericalJointDef` with cone and twist limits and a
-  spring, `RevoluteJointDef` with an angle limit and a spring). The `box3d` 0.3.1 wrapper
-  creates these only from `&Body` handles, and box3d's own argument checks are debug asserts
-  this build compiles out.
+- `box3d-stdb` gains `create_capsule`, `create_spherical_joint` and `create_revolute_joint`,
+  which take `BodyId`s and checked definitions (`CapsuleDef`, `SphericalJointDef` with cone and
+  twist limits and a spring, `RevoluteJointDef` with an angle limit and a spring). The `box3d`
+  0.3.1 wrapper creates these only from `&Body` handles, and box3d's own argument checks are
+  debug asserts this build compiles out.
+- **`box3d-stdb` now builds for 64-bit native targets** instead of failing with a compile
+  error. There it offers these constructors only: worlds, tables and the tick macro stay
+  `wasm32-unknown-unknown`-only, and `spacetimedb` and `log` became wasm-only dependencies, so
+  a native build pulls in `box3d` and `box3d-sys` and nothing else. A game client can depend on
+  the same crate as its server module and run the same checks.
 - Refusals are `Rejected` values, never panics: non-finite or out-of-range values, dead bodies,
   a joint between a body and itself, between worlds or without a dynamic body, a capsule whose
   mass box3d could not simulate, and a world that is mid-step.

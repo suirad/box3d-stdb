@@ -2,14 +2,14 @@
 //! built from definitions that were checked first.
 //!
 //! The `box3d` 0.3.1 wrapper creates these only from `&Body` handles, and box3d itself checks its
-//! arguments with debug asserts that release builds compile out. This crate fills both gaps: a
+//! arguments with debug asserts that release builds compile out. This module fills both gaps: a
 //! definition type can only be built from values box3d accepts, and a create call only reaches
 //! box3d with live bodies. Every refusal is a [`Rejected`] value, never a panic, so the inputs
 //! may come from an untrusted source such as a network row or a guest module.
 //!
 //! ```
 //! use box3d::{BodyId, JointId, Quat, ShapeDef, Transform, Vec3};
-//! use box3d_checked::{
+//! use box3d_stdb::{
 //!     create_capsule, create_revolute_joint, CapsuleDef, Rejected, RevoluteJointDef,
 //! };
 //!

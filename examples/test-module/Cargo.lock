@@ -74,14 +74,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "box3d-checked"
-version = "0.3.1"
-dependencies = [
- "box3d",
- "box3d-sys",
-]
-
-[[package]]
 name = "box3d-stdb"
 version = "0.3.1"
 dependencies = [
@@ -104,7 +96,6 @@ name = "box3d-test"
 version = "0.1.0"
 dependencies = [
  "box3d",
- "box3d-checked",
  "box3d-stdb",
  "box3d-sys",
  "log",

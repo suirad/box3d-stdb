@@ -151,14 +151,14 @@ pub fn drop_sphere(ctx: &ReducerContext, steps: u32) {
     });
 }
 
-/// Runs box3d-checked inside the module: a jointed capsule arm that must hold together while it
+/// Runs the checked constructors inside the module: a jointed capsule arm that must hold together while it
 /// swings, then the refusals, which must come back as errors (a panic here would trap the
 /// module). `Err` names the first expectation that failed. The world is dropped at the end, so
 /// the C heap must return to where it started.
 #[spacetimedb::reducer]
 pub fn checked_selftest(_ctx: &ReducerContext) -> Result<(), String> {
     use box3d::{BodyId, Transform};
-    use box3d_checked::{
+    use box3d_stdb::{
         create_capsule, create_revolute_joint, create_spherical_joint, CapsuleDef, Rejected,
         RevoluteJointDef, SphericalJointDef,
     };

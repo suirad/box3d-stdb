@@ -13,7 +13,6 @@ spacetimedb = "2.18"
 box3d = "0.3.1"
 box3d-sys = "0.1.16"
 box3d-stdb = { path = "../../crates/box3d-stdb" }
-box3d-checked = { path = "../../crates/box3d-checked" }
 log = "0.4"
 
 # In-tree example: path patch. External consumers use git = "<this repo>".

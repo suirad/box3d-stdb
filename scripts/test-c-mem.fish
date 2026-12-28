@@ -67,7 +67,7 @@ probe after-destroy
 assert_eq "bytes after destroy" (get_bytes after-destroy) $b0
 assert_eq "worlds after destroy" (get_worlds after-destroy) $w0
 
-# box3d-checked inside the module: its self-test (a jointed capsule arm, then every refusal)
+# The checked constructors inside the module: their self-test (a jointed capsule arm, then every refusal)
 # must pass, and must free everything it created.
 if spacetime call $st_args $DB checked_selftest
     echo "PASS: checked_selftest"
