@@ -287,7 +287,8 @@ impl WorldCtx<'_> {
     /// second world is an error, enforced among mirrored worlds; ephemeral worlds never write
     /// rows, so their keys only need to be unique within their own world.
     ///
-    /// If not Ephemeral, during a rebuild a surviving mirror row for `key` is applied to the fresh body
+    /// If not Ephemeral, a new body's mirror row starts from `def` (position, rotation and both
+    /// velocities). During a rebuild a surviving mirror row for `key` is applied to the fresh body
     /// (transform + velocities restored) instead of being overwritten — that restore is what makes
     /// rebuilds resume where the world left off.
     pub fn spawn(&mut self, key: u64, def: BodyDef) -> Result<BodyId, String> {
@@ -337,16 +338,18 @@ impl WorldCtx<'_> {
                     px: def.position.x,
                     py: def.position.y,
                     pz: def.position.z,
-                    qx: 0.0,
-                    qy: 0.0,
-                    qz: 0.0,
-                    qw: 1.0,
-                    vx: 0.0,
-                    vy: 0.0,
-                    vz: 0.0,
-                    wx: 0.0,
-                    wy: 0.0,
-                    wz: 0.0,
+                    // The whole definition, not just the position: a body that never moves
+                    // (static, or not yet stepped) is restored from this row on a rebuild.
+                    qx: def.rotation.v.x,
+                    qy: def.rotation.v.y,
+                    qz: def.rotation.v.z,
+                    qw: def.rotation.s,
+                    vx: def.linear_velocity.x,
+                    vy: def.linear_velocity.y,
+                    vz: def.linear_velocity.z,
+                    wx: def.angular_velocity.x,
+                    wy: def.angular_velocity.y,
+                    wz: def.angular_velocity.z,
                     asleep: false,
                 });
             }

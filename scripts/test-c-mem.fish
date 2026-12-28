@@ -123,6 +123,19 @@ probe after-ragdoll
 assert_eq "bytes after ragdoll (capsules and joints freed)" (get_bytes after-ragdoll) $b0
 assert_eq "worlds after ragdoll" (get_worlds after-ragdoll) $w0
 
+# A body's first mirror row carries its definition's rotation and velocities, so a rotated
+# static body is still rotated after a rebuild.
+if spacetime call $st_args $DB spawn_row_selftest 700
+    echo "PASS: spawn_row_selftest"
+    set -g pass (math $pass + 1)
+else
+    echo "FAIL: spawn_row_selftest"
+    set -g fail (math $fail + 1)
+end
+probe after-spawn-row
+assert_eq "bytes after spawn_row_selftest" (get_bytes after-spawn-row) $b0
+assert_eq "worlds after spawn_row_selftest" (get_worlds after-spawn-row) $w0
+
 # the row must exist first: fail_rebuild's rebuild-Err path only runs on a cold rebuild
 spacetime call $st_args $DB make_world 101
 # reducer failure is expected; don't abort

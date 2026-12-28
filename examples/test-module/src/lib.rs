@@ -1091,3 +1091,78 @@ pub fn keyed_selftest(ctx: &ReducerContext, world_key: u64) -> Result<(), String
         None => Ok(()),
     }
 }
+
+/// A body's first mirror row must carry what its `BodyDef` asked for, not only the position:
+/// a static body never moves, so nothing later corrects its row, and a rebuild restores a body
+/// from its row. Checks the row right after `spawn`, then that a tilted static body is still
+/// tilted in the rebuilt world. `Err` names the first expectation that failed.
+#[spacetimedb::reducer]
+pub fn spawn_row_selftest(ctx: &ReducerContext, world_key: u64) -> Result<(), String> {
+    use box3d_stdb::b3_world;
+
+    const RAMP: u64 = 1;
+    const BALL: u64 = 2;
+    let tilt = Quat::new(Vec3::new(0.0, 0.70710677, 0.0), 0.70710677);
+    let near = |a: f32, b: f32| (a - b).abs() < 1e-6;
+    let tilted = |q: Quat| {
+        near(q.v.x, tilt.v.x) && near(q.v.y, tilt.v.y) && near(q.v.z, 0.0) && near(q.s, tilt.s)
+    };
+    let ramp = |w: &mut box3d_stdb::WorldCtx<'_>| {
+        w.spawn(
+            RAMP,
+            BodyDef::static_at(Vec3::new(0.0, 0.0, 1.0)).with_rotation(tilt),
+        )
+        .map(|_| ())
+    };
+
+    box3d_stdb::create_world(ctx, world_key, &box3d_stdb::WorldDef::default())?;
+    let moving_row = box3d_stdb::with_world(ctx, world_key, DT, SUBSTEPS, ramp, |w| {
+        w.spawn(
+            BALL,
+            BodyDef {
+                linear_velocity: Vec3::new(3.0, 0.0, 0.0),
+                angular_velocity: Vec3::new(0.0, 0.0, 2.0),
+                ..BodyDef::dynamic_at(Vec3::new(5.0, 0.0, 5.0))
+            },
+        )?;
+        // Read before the step: this is the row a rebuild would restore from if the world
+        // were lost before the body's first committed move.
+        let row = ctx.db.b3_body().body_key().find(BALL);
+        Ok(row.is_some_and(|r| near(r.vx, 3.0) && near(r.wz, 2.0)))
+    })?
+    .value;
+    let ramp_row = ctx
+        .db
+        .b3_body()
+        .body_key()
+        .find(RAMP)
+        .is_some_and(|r| tilted(Quat::new(Vec3::new(r.qx, r.qy, r.qz), r.qw)));
+
+    // Make the cached world stale, then let the rebuild respawn the ramp over its row.
+    let mut world = ctx
+        .db
+        .b3_world()
+        .world_key()
+        .find(world_key)
+        .ok_or("world row missing")?;
+    world.generation += 1000;
+    ctx.db.b3_world().world_key().update(world);
+    let rebuilt = box3d_stdb::with_world(ctx, world_key, DT, SUBSTEPS, ramp, |w| {
+        Ok(w.body_id(RAMP).and_then(|id| id.transform()))
+    })?
+    .value;
+
+    box3d_stdb::destroy_world(ctx, world_key)?;
+    let checks = [
+        ("a new body's row has its velocities", moving_row),
+        ("a new body's row has its rotation", ramp_row),
+        (
+            "a rotated static body keeps its rotation across a rebuild",
+            rebuilt.is_some_and(|t| tilted(t.q)),
+        ),
+    ];
+    match checks.iter().find(|(_, ok)| !ok) {
+        Some((what, _)) => Err(format!("spawn_row_selftest: {what}")),
+        None => Ok(()),
+    }
+}

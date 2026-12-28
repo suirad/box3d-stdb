@@ -5,6 +5,17 @@ they build on (see README maintenance policy).
 
 ## [Unreleased]
 
+### Fixed: a rotated static body lost its rotation on rebuild
+
+- `WorldCtx::spawn` wrote a new body's mirror row with an identity rotation and zero
+  velocities, whatever the `BodyDef` said. A body that never moves keeps that row, so a rotated
+  static body (a tilted ramp) was mirrored unrotated and was reset to identity in the C world
+  by the next rebuild; a start velocity was lost the same way if the world was rebuilt before
+  the body's first committed step. The row now starts from the whole definition (#4).
+- Rows written before this fix are not repaired. Destroy and respawn such a body, or
+  `set_transform` it once.
+- `examples/test-module`: `spawn_row_selftest`, run by `scripts/test-c-mem.fish`.
+
 ### Keyed capsules and joints on `WorldCtx`
 
 - `WorldCtx::capsule(key, &CapsuleDef)`, `spherical_joint(key_a, key_b, &SphericalJointDef)` and
