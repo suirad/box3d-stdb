@@ -82,8 +82,9 @@ expose it to clients through your own `#[view]` (projected/filtered as you like)
 
 **The construction contract:** the glue persists *dynamics* (pose/velocity/sleep); everything
 constructive — shapes, densities, joints, and any runtime changes to them — is yours to persist
-in your own tables and re-apply in `rebuild_fn`, exactly like spawns. Joints are raw-API
-(`w.world()` + `JointId`); their force-threshold events arrive in
+in your own tables and re-apply in `rebuild_fn`, exactly like spawns. Spherical and revolute
+joints and capsules have a keyed, checked tier (see *Jointed bodies and ragdolls*); other joint
+kinds are raw-API (`w.world()` + `JointId`), and their force-threshold events arrive in
 `StepResult.events.joint_overloads` for breakage logic.
 
 ### Gameplay queries & forces
@@ -133,6 +134,49 @@ tick macro are compiled for `wasm32-unknown-unknown` only, and `spacetimedb` is 
 dependency, so a native build pulls in `box3d` and `box3d-sys` and nothing else. A game client
 can therefore depend on the same crate, at the same tag, as its server module and run the same
 checks.
+
+### Jointed bodies and ragdolls
+
+Inside a world closure, `WorldCtx` builds capsules and joints by body key from those checked
+definitions:
+
+- `capsule(key, &CapsuleDef)`
+- `spherical_joint(key_a, key_b, &SphericalJointDef)` — a ball joint (neck, shoulder, hip), with
+  an optional cone limit, twist limit and spring
+- `revolute_joint(key_a, key_b, &RevoluteJointDef)` — a hinge (elbow, knee), with an optional
+  angle limit and spring
+
+An unknown key or a refused definition is an `Err`. Joints and shapes are construction, so the
+rebuild contract applies to them:
+
+1. **Your tables own the definitions.** The glue mirrors where bodies are, never what they are
+   made of or what connects them. Keep each bone and each joint in your own rows, and build from
+   those rows both when the ragdoll is spawned and in `rebuild`.
+2. **Bodies first, then joints, each in a stable key order.** A joint needs both of its bodies,
+   and the solver is sensitive to creation order, so a rebuild must repeat it.
+3. **Joint frames are local, which is what makes them rebuildable.** `rebuild` spawns a bone at
+   the start pose in its row, the glue restores the bone's mirrored pose and velocity, and the
+   joint is created afterwards. Its frames are in each body's local space, so it fits whichever
+   pose came back. Never compute a frame from the bodies' current world poses in `rebuild`.
+4. **Ids last one call.** A `JointId` or `ShapeId` names an object in the cached world, and a
+   rebuild issues new ones. Never store one in a table.
+5. **Change rows and world in the same reducer.** Destroying a bone (`w.destroy(key)`) destroys
+   its joints with it; delete their rows too. A joint row whose body is gone makes `rebuild`
+   return `Err` on every tick until the row is fixed.
+6. **A spawn reducer may find its work already done.** If the world is cold when a reducer
+   inserts rows and then calls `with_world`, `rebuild` runs first and builds from the new rows.
+   The `game` closure must check (`w.body_id(key)`) before building them again.
+
+A jointed pair does not collide with itself unless the definition says `collide_connected(true)`.
+To stop a whole ragdoll from colliding with itself, give its shapes one negative
+`filter.group_index`. After a rebuild every bone has its exact pose and velocity back, but the
+solver's warm-start state for joints and contacts starts cold, so the next few steps can differ
+slightly from an uninterrupted run. Keyed joints have no break thresholds; motors, welds and
+breakable joints remain raw-API.
+
+`examples/test-module` has the whole lifecycle: `ragdoll_bone` and `ragdoll_joint` tables, one
+`build_ragdolls` used by both closures, and tests that a swinging ragdoll is still jointed after
+a forced rebuild and that removing it frees every byte.
 
 ### Realtime pacing
 
@@ -292,7 +336,8 @@ builds for both.
   (`try_with_tx` + `with_world_paced`) instead of a scheduled reducer, plus a `sleep_until`
   self-pacing loop. See *Ticking from a procedure*.
 - `examples/test-module` + `scripts/test-c-mem.fish` — guard/mirror/poison probes, settle and
-  bench reducers, the checked constructors' self-test run inside a module, and a C-heap leak suite
+  bench reducers, the checked-constructor and keyed-tier self-tests run inside a module, a
+  ragdoll built from game-owned bone and joint tables, and a C-heap leak suite
   (every error path frees to exact baseline; a poisoned world leaks exactly one world's
   allocations by design — torn C state is never destroyed).
 - `examples/sandbox-module` + `examples/sandbox-client` — a multiplayer physics sandbox: spawn
@@ -364,7 +409,8 @@ tables are the truth; the cache is disposable by construction.
   guard, poison handling, post-step delta commit), `WorldCtx` mutators (`spawn`/`destroy`/
   `set_transform`/`wake` keep the C world and the mirror consistent in one call), the keyed
   gameplay tier (`cast_ray_closest`/`apply_impulse`/`apply_force`/`overlap_sphere`/velocity
-  getters — see *Gameplay queries & forces*), the `b3_world`/`b3_body` tables, and `StepResult`
+  getters — see *Gameplay queries & forces*), the keyed capsule and joint tier (`capsule`/
+  `spherical_joint`/`revolute_joint`), the `b3_world`/`b3_body` tables, and `StepResult`
   events. Also `install_box3d_logging()` — call once from your `init` reducer to route box3d's
   internal warnings (`b3Log`) to the module log. Its `constructors` module (id-tier capsule,
   spherical-joint and revolute-joint constructors over checked definitions, see *Checked

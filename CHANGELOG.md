@@ -5,6 +5,30 @@ they build on (see README maintenance policy).
 
 ## [Unreleased]
 
+### Fixed: a rotated static body lost its rotation on rebuild
+
+- `WorldCtx::spawn` wrote a new body's mirror row with an identity rotation and zero
+  velocities, whatever the `BodyDef` said. A body that never moves keeps that row, so a rotated
+  static body (a tilted ramp) was mirrored unrotated and was reset to identity in the C world
+  by the next rebuild; a start velocity was lost the same way if the world was rebuilt before
+  the body's first committed step. The row now starts from the whole definition (#4).
+- Rows written before this fix are not repaired. Destroy and respawn such a body, or
+  `set_transform` it once.
+- `examples/test-module`: `spawn_row_selftest`, run by `scripts/test-c-mem.fish`.
+
+### Keyed capsules and joints on `WorldCtx`
+
+- `WorldCtx::capsule(key, &CapsuleDef)`, `spherical_joint(key_a, key_b, &SphericalJointDef)` and
+  `revolute_joint(key_a, key_b, &RevoluteJointDef)`: consumer keys in, the checked definitions
+  below, `Err` on an unknown key or a refused pair. A server game can now joint two glue-spawned bodies, or give one a capsule,
+  without `unsafe`.
+- README: *Jointed bodies and ragdolls* documents the rebuild contract for joints (definitions
+  in your tables, bodies before joints in a stable order, local frames, ids never stored).
+- `examples/test-module`: a ragdoll from `ragdoll_bone` and `ragdoll_joint` tables, replayed by
+  one `build_ragdolls` in both closures. `scripts/test-c-mem.fish` checks that it hangs by its
+  joints, that a swinging ragdoll is still jointed after a forced rebuild, and that removing it
+  returns the C heap to baseline. `keyed_selftest` covers the tier's error paths.
+
 ### Checked capsules and joints from body ids, on wasm and native
 
 - `box3d-stdb` gains `create_capsule`, `create_spherical_joint` and `create_revolute_joint`,
