@@ -109,6 +109,14 @@ impl fmt::Display for Rejected {
 
 impl std::error::Error for Rejected {}
 
+/// Lets `?` carry a rejection out of code whose error type is `String`, such as a SpacetimeDB
+/// reducer or a `box3d-stdb` world closure.
+impl From<Rejected> for String {
+    fn from(rejected: Rejected) -> Self {
+        rejected.to_string()
+    }
+}
+
 /// A capsule and its material, checked: build it with [`CapsuleDef::new`], attach it with
 /// [`create_capsule`].
 #[derive(Clone, Copy, Debug)]

@@ -153,6 +153,16 @@ fn capsule_def_rejects_what_box3d_would_not_check() {
 }
 
 #[test]
+fn rejection_converts_into_a_string_error() {
+    fn reducer_like() -> Result<(), String> {
+        let _g = lock();
+        CapsuleDef::new(Vec3::ZERO, Vec3::new(0.0, 1.0, 0.0), -1.0, dense())?;
+        Ok(())
+    }
+    assert_eq!(reducer_like(), Err("radius is out of range".to_string()));
+}
+
+#[test]
 fn joint_defs_reject_bad_frames_limits_and_springs() {
     let _g = lock();
     let ok = at(0.0, 0.5, 0.0);
