@@ -5,6 +5,8 @@ they build on (see README maintenance policy).
 
 ## [Unreleased]
 
+## v0.1.16-r3 — 2026-12-28
+
 ### Fixed: a rotated static body lost its rotation on rebuild
 
 - `WorldCtx::spawn` wrote a new body's mirror row with an identity rotation and zero
@@ -50,6 +52,8 @@ they build on (see README maintenance policy).
   script now works from any directory and takes `B3_SPACETIME_ARGS` (for example
   `-s http://127.0.0.1:3917 --anonymous`) to target a throwaway server.
 
+## v0.1.16-r2 — 2026-12-14
+
 ### Native box3d-sys
 
 - `box3d-sys` also builds for 64-bit native targets (Linux, Windows, macOS), so game clients
@@ -60,6 +64,8 @@ they build on (see README maintenance policy).
 - The checked-in bindings serve both flavors: regenerated without layout tests, the output is
   identical for wasm32 and x86_64.
 - Upstream C warnings are no longer echoed into consumer builds.
+
+## v0.1.16-r1 — 2026-12-14
 
 ### SpacetimeDB 2.18, box3d wrapper 0.3.1
 
